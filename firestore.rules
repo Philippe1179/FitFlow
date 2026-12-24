@@ -16,7 +16,13 @@ service cloud.firestore {
     }
 
     match /users/{userId} {
-      allow read, write: if isOwner(userId) || isAdmin();
+      allow read, delete: if isOwner(userId) || isAdmin();
+
+      // `role` grants admin access, so users must not be able to set or change
+      // it on their own document.
+      allow create: if (isOwner(userId) && !('role' in request.resource.data)) || isAdmin();
+      allow update: if (isOwner(userId) &&
+        !request.resource.data.diff(resource.data).affectedKeys().hasAny(['role'])) || isAdmin();
 
       match /workoutPlans/{planId} {
         allow read, write: if isOwner(userId) || isAdmin();
