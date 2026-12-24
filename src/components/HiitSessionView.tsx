@@ -5,11 +5,22 @@ import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'r
 import { createPortal } from 'react-dom';
 import Link from 'next/link';
 import { Button } from './ui/button';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from './ui/alert-dialog';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from './ui/card';
-import { ArrowLeft, Bell, Flame, Info, SkipForward } from 'lucide-react';
+import { ArrowLeft, Bell, Flame, Info, Pause, Play, RotateCcw, SkipForward } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 import { useTimerAlert } from '@/hooks/use-timer-alert';
 import { InstallForAlertsHint } from './InstallForAlertsHint';
+import { clearHiitProgress, loadHiitProgress, saveHiitProgress } from '@/lib/hiit-progress';
 import { ExerciseExplanationDialog } from './ExerciseExplanationDialog';
 import { ProgressRing } from './ProgressRing';
 import { CountdownVoiceCard } from './CountdownVoiceCard';
@@ -25,6 +36,9 @@ type Segment = {
 
 const segmentKindLabel = (kind: Segment['kind']) =>
   kind === 'work' ? 'Work' : kind === 'roundRest' ? 'Round Break' : 'Rest';
+
+/** Going back this soon after a segment starts means the user wants the one before it. */
+const BACK_TO_PREVIOUS_MS = 3000;
 
 /** Schedules a beep on the audio clock and returns the node so it can be cancelled. */
 const scheduleBeep = (
@@ -77,11 +91,19 @@ export default function HiitSessionView({ workoutId }: { workoutId: string }) {
   }, [segments]);
   const totalDurationMs = cumulativeMs[cumulativeMs.length - 1] || 0;
 
-  const [status, setStatus] = useState<'ready' | 'running' | 'finished'>('ready');
+  const [status, setStatus] = useState<'ready' | 'running' | 'paused' | 'finished'>('ready');
   const [currentIndex, setCurrentIndex] = useState(0);
   const [remainingSeconds, setRemainingSeconds] = useState(0);
   const [explainingExercise, setExplainingExercise] = useState<string | null>(null);
+  const [isConfirmingFinish, setIsConfirmingFinish] = useState(false);
+  const resumeAfterConfirmRef = useRef(false);
+  // Where a saved session was interrupted, if there is one to continue.
+  const [savedIndex, setSavedIndex] = useState<number | null>(null);
+  // Bumped when the clock is moved by hand, so anything timed off it is redone.
+  const [seekCount, setSeekCount] = useState(0);
+  // When the session would have started had it run without pauses or jumps.
   const sessionStartRef = useRef<number | null>(null);
+  const pausedElapsedRef = useRef(0);
   const hasLoggedRef = useRef(false);
 
   const swRegistrationRef = useRef<ServiceWorkerRegistration | null>(null);
@@ -178,25 +200,85 @@ export default function HiitSessionView({ workoutId }: { workoutId: string }) {
     if (hasLoggedRef.current || !workout) return;
     hasLoggedRef.current = true;
     setStatus('finished');
+    clearHiitProgress(workoutId);
     cancelBackgroundCues();
     const sw = swRegistrationRef.current?.active;
     if (sw) sw.postMessage({ type: 'CANCEL_NOTIFICATION' });
     addCardioLogEntry({ type: 'hiit', hiitWorkoutName: workout.name });
     toast({ title: 'HIIT Session Complete!', description: `Nice work on "${workout.name}".` });
-  }, [workout, addCardioLogEntry, toast, cancelBackgroundCues]);
+  }, [workout, workoutId, addCardioLogEntry, toast, cancelBackgroundCues]);
 
-  const startSession = async () => {
+  const startSession = async (fromIndex = 0) => {
     if (segments.length === 0) return;
     if ('Notification' in window && Notification.permission === 'default') {
       const result = await Notification.requestPermission();
       setNotifPermission(result);
     }
     primeVoice();
-    sessionStartRef.current = Date.now();
-    setCurrentIndex(0);
-    setRemainingSeconds(segments[0].seconds);
+    sessionStartRef.current = Date.now() - cumulativeMs[fromIndex];
+    prevIndexRef.current = fromIndex;
+    setCurrentIndex(fromIndex);
+    setRemainingSeconds(segments[fromIndex].seconds);
     setStatus('running');
   };
+
+  const pauseSession = () => {
+    if (!sessionStartRef.current) return;
+    pausedElapsedRef.current = Math.min(Date.now() - sessionStartRef.current, totalDurationMs);
+    setStatus('paused');
+  };
+
+  const resumeSession = () => {
+    // Phones can suspend audio during a long pause; only a tap can restart it.
+    audioContextRef.current?.resume().catch(() => {});
+    sessionStartRef.current = Date.now() - pausedElapsedRef.current;
+    setStatus('running');
+  };
+
+  // The clock stops while the question is open, so saying no loses no time.
+  const askToFinish = () => {
+    resumeAfterConfirmRef.current = status === 'running';
+    if (status === 'running') pauseSession();
+    setIsConfirmingFinish(true);
+  };
+
+  const keepGoing = () => {
+    setIsConfirmingFinish(false);
+    if (resumeAfterConfirmRef.current) resumeSession();
+  };
+
+  /** Moves the clock to the start of a segment, staying paused if paused. */
+  const goToSegment = (index: number) => {
+    if (index >= segments.length) {
+      finishSession();
+      return;
+    }
+    pausedElapsedRef.current = cumulativeMs[index];
+    sessionStartRef.current = Date.now() - cumulativeMs[index];
+    lastCountedRef.current = null;
+    setCurrentIndex(index);
+    setRemainingSeconds(segments[index].seconds);
+    setSeekCount((count) => count + 1);
+  };
+
+  const goBack = () => {
+    if (!sessionStartRef.current) return;
+    const elapsed =
+      status === 'paused' ? pausedElapsedRef.current : Date.now() - sessionStartRef.current;
+    const justStarted = elapsed - cumulativeMs[currentIndex] < BACK_TO_PREVIOUS_MS;
+    goToSegment(justStarted ? Math.max(0, currentIndex - 1) : currentIndex);
+  };
+
+  // Remember the current segment so the session survives the app being closed.
+  useEffect(() => {
+    if (status === 'running' || status === 'paused') {
+      saveHiitProgress(workoutId, segments, currentIndex);
+    }
+  }, [status, workoutId, segments, currentIndex]);
+
+  useEffect(() => {
+    if (status === 'ready') setSavedIndex(loadHiitProgress(workoutId, segments));
+  }, [status, workoutId, segments]);
 
   // Absolute-clock ticking: recomputed from sessionStartRef each tick, so backgrounding
   // and JS timer throttling can't desync the displayed segment/remaining time.
@@ -252,7 +334,7 @@ export default function HiitSessionView({ workoutId }: { workoutId: string }) {
       body: next ? `Next: ${next.label}`.slice(0, 200) : 'Time to get back to it.',
     });
     return cancelAlert;
-  }, [status, currentIndex, segments, cumulativeMs, scheduleAlert, cancelAlert]);
+  }, [status, currentIndex, seekCount, segments, cumulativeMs, scheduleAlert, cancelAlert]);
 
   // The Wake Lock is held only while visible (the browser auto-releases it when the
   // tab/screen is hidden), so re-request it whenever the session resumes visibility.
@@ -294,12 +376,6 @@ export default function HiitSessionView({ workoutId }: { workoutId: string }) {
     document.addEventListener('visibilitychange', handleVisibilityChange);
     return () => document.removeEventListener('visibilitychange', handleVisibilityChange);
   }, [status, currentIndex, segments, cumulativeMs, scheduleBackgroundCues, cancelBackgroundCues, requestWakeLock, isAlertScheduled]);
-
-  const skipSegment = () => {
-    if (!sessionStartRef.current) return;
-    const targetElapsed = cumulativeMs[currentIndex + 1];
-    sessionStartRef.current = Date.now() - targetElapsed;
-  };
 
   const formatTime = (seconds: number) => {
     const mins = Math.floor(seconds / 60);
@@ -390,8 +466,22 @@ export default function HiitSessionView({ workoutId }: { workoutId: string }) {
           </CardContent>
         </Card>
 
-        <Button size="lg" className="w-full" onClick={startSession}>
-          Start Session
+        {savedIndex !== null && (
+          <Button size="lg" className="w-full h-auto py-3 flex-col gap-0.5" onClick={() => startSession(savedIndex)}>
+            <span>Continue Session</span>
+            <span className="text-sm font-normal opacity-90 whitespace-normal">
+              From Round {segments[savedIndex].roundNumber}, {segments[savedIndex].label}
+            </span>
+          </Button>
+        )}
+
+        <Button
+          size="lg"
+          variant={savedIndex !== null ? 'outline' : 'default'}
+          className="w-full"
+          onClick={() => startSession()}
+        >
+          {savedIndex !== null ? 'Start Over' : 'Start Session'}
         </Button>
 
         <CountdownVoiceCard />
@@ -406,6 +496,7 @@ export default function HiitSessionView({ workoutId }: { workoutId: string }) {
 
   const currentSegment = segments[currentIndex];
   const nextSegment = segments[currentIndex + 1];
+  const isPaused = status === 'paused';
 
   return (
     <>
@@ -415,7 +506,7 @@ export default function HiitSessionView({ workoutId }: { workoutId: string }) {
       {createPortal(
         <div className="fixed inset-0 z-[100] bg-background/95 backdrop-blur-sm flex flex-col items-center justify-center gap-6 p-8">
           <p className="text-muted-foreground text-sm uppercase tracking-widest">
-            Round {currentSegment.roundNumber} of {workout.rounds} · {segmentKindLabel(currentSegment.kind)}
+            {isPaused ? 'Paused' : `Round ${currentSegment.roundNumber} of ${workout.rounds} · ${segmentKindLabel(currentSegment.kind)}`}
           </p>
           <p className="text-xl font-semibold text-center">{currentSegment.label}</p>
           <ProgressRing
@@ -434,17 +525,58 @@ export default function HiitSessionView({ workoutId }: { workoutId: string }) {
               Up next: {nextSegment.label} ({segmentKindLabel(nextSegment.kind)})
             </p>
           )}
-          <div className="flex gap-3 mt-4">
-            <Button variant="outline" size="lg" className="text-lg px-8" onClick={skipSegment}>
-              <SkipForward className="mr-2 h-5 w-5" /> Skip
+          <div className="flex items-center gap-6 mt-4">
+            <Button variant="outline" size="icon" className="h-14 w-14 rounded-full" onClick={goBack}>
+              <RotateCcw className="!h-6 !w-6" />
+              <span className="sr-only">Restart this interval, or tap twice for the previous one</span>
             </Button>
-            <Button variant="secondary" size="lg" className="text-lg px-8" onClick={finishSession}>
-              Finish Early
+            <Button
+              size="icon"
+              className="h-20 w-20 rounded-full"
+              onClick={isPaused ? resumeSession : pauseSession}
+            >
+              {isPaused ? <Play className="!h-9 !w-9" /> : <Pause className="!h-9 !w-9" />}
+              <span className="sr-only">{isPaused ? 'Resume' : 'Pause'}</span>
+            </Button>
+            <Button
+              variant="outline"
+              size="icon"
+              className="h-14 w-14 rounded-full"
+              onClick={() => goToSegment(currentIndex + 1)}
+            >
+              <SkipForward className="!h-6 !w-6" />
+              <span className="sr-only">Skip to the next interval</span>
             </Button>
           </div>
+          <Button variant="ghost" className="text-muted-foreground" onClick={askToFinish}>
+            Finish Early
+          </Button>
         </div>,
         document.body
       )}
+      <AlertDialog open={isConfirmingFinish} onOpenChange={(open) => !open && keepGoing()}>
+        {/* Above the full-screen timer, which is at z-[100] */}
+        <AlertDialogContent className="z-[110] w-[calc(100%-2rem)] rounded-lg">
+          <AlertDialogHeader>
+            <AlertDialogTitle>Finish early?</AlertDialogTitle>
+            <AlertDialogDescription>
+              This ends the session and logs it to your cardio history. You won't be able to continue it.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Keep Going</AlertDialogCancel>
+            {/* preventDefault: closing the dialog would count as "keep going" */}
+            <AlertDialogAction
+              onClick={(e) => {
+                e.preventDefault();
+                finishSession();
+              }}
+            >
+              Finish Session
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </>
   );
 }
