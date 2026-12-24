@@ -24,6 +24,7 @@ import {
 } from '@/components/ui/alert-dialog';
 import { LogOut, Trash2 } from 'lucide-react';
 import LoginPrompt from '@/components/LoginPrompt';
+import { CountdownVoiceCard } from '@/components/CountdownVoiceCard';
 
 export default function SettingsPage() {
   const { userProfile, setUserProfile, clearAllData } = useContext(AppContext);
@@ -142,6 +143,8 @@ export default function SettingsPage() {
           </CardContent>
         </Card>
       )}
+
+      <CountdownVoiceCard />
 
       {/* Danger Zone */}
       <Card className="border-destructive/50">

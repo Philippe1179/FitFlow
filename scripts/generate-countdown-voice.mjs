@@ -1,13 +1,12 @@
 /**
  * Renders the HIIT interval countdown ("5", "4", "3", "2", "1") to voice clips
- * in public/audio/countdown/, using the Gemini TTS model.
+ * in public/audio/countdown/<voice>/, using the Gemini TTS model.
  *
  * Run once:  npm run gen:countdown-voice
  *
- * Optional: clips are already committed, made with the open Kokoro-82M model
- * (Apache 2.0, voice "af_heart"). Running this replaces them with a Gemini voice.
- * HiitSessionView loads whatever is there (see src/hooks/use-countdown-voice.ts)
- * and falls back to the browser's built-in speech voice if clips are missing.
+ * Optional: only for adding a Gemini voice. The voices already there were made
+ * with the open Kokoro-82M model (Apache 2.0). To offer the new one, also add a
+ * preview.mp3 to its folder and list it in src/lib/countdown-voices.ts.
  */
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -15,7 +14,7 @@ import { join } from 'node:path';
 const API_KEY = process.env.GOOGLE_GENAI_API_KEY;
 const MODEL = 'gemini-2.5-flash-preview-tts';
 const VOICE = process.env.COUNTDOWN_VOICE_NAME || 'Kore';
-const OUT_DIR = join(process.cwd(), 'public', 'audio', 'countdown');
+const OUT_DIR = join(process.cwd(), 'public', 'audio', 'countdown', VOICE.toLowerCase());
 
 // Gemini TTS returns raw little-endian 16-bit mono PCM at 24kHz.
 const SAMPLE_RATE = 24000;
@@ -82,7 +81,7 @@ const main = async () => {
     console.log(`wrote ${file} (${(pcm.length / 1024).toFixed(1)} KiB PCM)`);
   }
 
-  console.log(`\nDone — voice "${VOICE}". Reload a HIIT session to hear it.`);
+  console.log(`\nDone — voice "${VOICE}". Now add it to src/lib/countdown-voices.ts.`);
 };
 
 main().catch((err) => {
