@@ -61,6 +61,8 @@ const emptyInterval = (): HiitInterval => {
   return { name: '', workSeconds: defaults.workSeconds, restSeconds: defaults.restSeconds };
 };
 
+const DEFAULT_REPS = 10;
+
 export function AddHiitWorkoutDialog({
   open,
   onOpenChange,
@@ -115,7 +117,24 @@ export function AddHiitWorkoutDialog({
   };
 
   const addInterval = () => {
-    setIntervals((prev) => [...prev, emptyInterval()]);
+    setIntervals((prev) => [
+      ...prev,
+      // Follow the exercise above, so a circuit of reps is quick to enter.
+      prev[prev.length - 1]?.reps !== undefined
+        ? { ...emptyInterval(), reps: DEFAULT_REPS }
+        : emptyInterval(),
+    ]);
+  };
+
+  const setUsesReps = (index: number, usesReps: boolean) => {
+    setIntervals((prev) =>
+      prev.map((interval, i) => {
+        if (i !== index) return interval;
+        // Leave the key out when timed: Firestore rejects undefined values.
+        const { reps, ...timed } = interval;
+        return usesReps ? { ...timed, reps: reps ?? DEFAULT_REPS } : timed;
+      })
+    );
   };
 
   const removeInterval = (index: number) => {
@@ -137,7 +156,13 @@ export function AddHiitWorkoutDialog({
       );
       if (result.success && result.data) {
         setIntervals((prev) =>
-          prev.map((interval, i) => (i === index ? result.data!.interval : interval))
+          prev.map((interval, i) => {
+            if (i !== index) return interval;
+            // The AI only suggests seconds, so an exercise done for reps keeps its reps.
+            return interval.reps !== undefined
+              ? { ...result.data!.interval, reps: interval.reps }
+              : result.data!.interval;
+          })
         );
         toast({ title: `Swapped in "${result.data.interval.name}"`, description: result.data.reasoning });
       } else {
@@ -161,11 +186,11 @@ export function AddHiitWorkoutDialog({
       return;
     }
 
-    if (validIntervals.some((i) => i.workSeconds <= 0)) {
+    if (validIntervals.some((i) => (i.reps ?? i.workSeconds) <= 0)) {
       toast({
         variant: 'destructive',
         title: 'Invalid Input',
-        description: 'Every interval needs a work time greater than 0 seconds.',
+        description: 'Every exercise needs more than 0 seconds or reps.',
       });
       return;
     }
@@ -209,7 +234,7 @@ export function AddHiitWorkoutDialog({
                 ? 'Update this workout — changes apply when you save.'
                 : isReviewMode
                 ? 'Edit anything before saving — nothing is saved yet.'
-                : 'Build a work/rest circuit to repeat for a set number of rounds.'}
+                : 'Build a circuit to repeat for a set number of rounds. Each exercise can use seconds or reps.'}
             </DialogDescription>
           </DialogHeader>
           <div className="grid gap-4 py-2 max-h-[60vh] overflow-y-auto pr-1">
@@ -278,7 +303,7 @@ export function AddHiitWorkoutDialog({
               {intervals.map((interval, index) => (
                 <div
                   key={index}
-                  className="flex flex-col gap-2 rounded-md border p-2 sm:grid sm:grid-cols-[1fr,auto,auto,auto,auto,auto] sm:items-center"
+                  className="flex flex-col gap-2 rounded-md border p-2 sm:grid sm:grid-cols-[1fr,auto,auto,auto,auto,auto,auto] sm:items-center"
                 >
                   <Input
                     value={interval.name}
@@ -289,15 +314,42 @@ export function AddHiitWorkoutDialog({
                   <div className="flex items-center gap-2 sm:contents">
                     <div className="flex flex-col gap-0.5">
                       <span className="text-[10px] uppercase tracking-wide text-muted-foreground sm:hidden">
-                        Work (s)
+                        {interval.reps !== undefined ? 'Reps' : 'Work (s)'}
                       </span>
                       <Input
                         type="number"
-                        value={interval.workSeconds}
-                        onChange={(e) => updateInterval(index, 'workSeconds', e.target.value)}
+                        value={interval.reps ?? interval.workSeconds}
+                        onChange={(e) =>
+                          updateInterval(
+                            index,
+                            interval.reps !== undefined ? 'reps' : 'workSeconds',
+                            e.target.value
+                          )
+                        }
                         className="w-16"
-                        title="Work seconds"
+                        title={interval.reps !== undefined ? 'Reps' : 'Work seconds'}
                       />
+                    </div>
+                    <div
+                      role="group"
+                      aria-label="Seconds or reps"
+                      className="flex self-end rounded-md border p-0.5 sm:self-auto"
+                    >
+                      {[false, true].map((usesReps) => {
+                        const isSelected = usesReps === (interval.reps !== undefined);
+                        return (
+                          <Button
+                            key={String(usesReps)}
+                            type="button"
+                            variant={isSelected ? 'default' : 'ghost'}
+                            className={`h-[34px] px-2.5 text-xs ${isSelected ? '' : 'text-muted-foreground'}`}
+                            aria-pressed={isSelected}
+                            onClick={() => setUsesReps(index, usesReps)}
+                          >
+                            {usesReps ? 'Reps' : 'Sec'}
+                          </Button>
+                        );
+                      })}
                     </div>
                     <div className="flex flex-col gap-0.5">
                       <span className="text-[10px] uppercase tracking-wide text-muted-foreground sm:hidden">
@@ -355,7 +407,7 @@ export function AddHiitWorkoutDialog({
                 </div>
               ))}
               <p className="text-xs text-muted-foreground">
-                Columns: exercise name, work (seconds), rest (seconds).
+                Columns: exercise name, seconds or reps, rest (seconds).
                 {userProfile && ' Use the reroll icon to get an AI-suggested swap for one exercise.'}
               </p>
             </div>

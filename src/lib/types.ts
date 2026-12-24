@@ -67,6 +67,7 @@ export type CardioLogEntry = {
 export type HiitInterval = {
   name: string;
   workSeconds: number;
+  reps?: number; // when set, the exercise is done for reps and workSeconds is ignored
   restSeconds: number;
 };
 

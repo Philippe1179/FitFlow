@@ -16,7 +16,7 @@ import {
   AlertDialogTitle,
 } from './ui/alert-dialog';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from './ui/card';
-import { ArrowLeft, Bell, Flame, Info, Pause, Play, RotateCcw, SkipForward } from 'lucide-react';
+import { ArrowLeft, Bell, Check, Flame, Info, Pause, Play, RotateCcw, SkipForward } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 import { useTimerAlert } from '@/hooks/use-timer-alert';
 import { InstallForAlertsHint } from './InstallForAlertsHint';
@@ -32,10 +32,18 @@ type Segment = {
   label: string;
   seconds: number;
   roundNumber: number;
+  /** Set for an exercise done for reps. It takes no time on the clock, which waits there for a tap. */
+  reps?: number;
 };
 
 const segmentKindLabel = (kind: Segment['kind']) =>
   kind === 'work' ? 'Work' : kind === 'roundRest' ? 'Round Break' : 'Rest';
+
+const segmentAmount = (segment: Segment) =>
+  segment.reps !== undefined ? `${segment.reps} reps` : `${segment.seconds}s`;
+
+/** Only used to estimate how long a workout with reps takes. */
+const SECONDS_PER_REP = 3;
 
 /** Going back this soon after a segment starts means the user wants the one before it. */
 const BACK_TO_PREVIOUS_MS = 3000;
@@ -70,7 +78,11 @@ export default function HiitSessionView({ workoutId }: { workoutId: string }) {
     for (let round = 1; round <= workout.rounds; round++) {
       workout.intervals.forEach((interval, i) => {
         const isLastIntervalInRound = i === workout.intervals.length - 1;
-        list.push({ kind: 'work', label: interval.name, seconds: interval.workSeconds, roundNumber: round });
+        list.push(
+          interval.reps !== undefined
+            ? { kind: 'work', label: interval.name, seconds: 0, roundNumber: round, reps: interval.reps }
+            : { kind: 'work', label: interval.name, seconds: interval.workSeconds, roundNumber: round }
+        );
         if (isLastIntervalInRound) {
           const isLastRound = round === workout.rounds;
           if (!isLastRound && roundRestSeconds > 0) {
@@ -90,6 +102,7 @@ export default function HiitSessionView({ workoutId }: { workoutId: string }) {
     return cumulative;
   }, [segments]);
   const totalDurationMs = cumulativeMs[cumulativeMs.length - 1] || 0;
+  const totalReps = segments.reduce((sum, s) => sum + (s.reps ?? 0), 0);
 
   const [status, setStatus] = useState<'ready' | 'running' | 'paused' | 'finished'>('ready');
   const [currentIndex, setCurrentIndex] = useState(0);
@@ -224,7 +237,10 @@ export default function HiitSessionView({ workoutId }: { workoutId: string }) {
 
   const pauseSession = () => {
     if (!sessionStartRef.current) return;
-    pausedElapsedRef.current = Math.min(Date.now() - sessionStartRef.current, totalDurationMs);
+    pausedElapsedRef.current =
+      segments[currentIndex].reps !== undefined
+        ? cumulativeMs[currentIndex]
+        : Math.min(Date.now() - sessionStartRef.current, totalDurationMs);
     setStatus('paused');
   };
 
@@ -261,11 +277,21 @@ export default function HiitSessionView({ workoutId }: { workoutId: string }) {
     setSeekCount((count) => count + 1);
   };
 
+  const completeReps = () => {
+    // Phones can suspend audio during a long set; only a tap can restart it.
+    audioContextRef.current?.resume().catch(() => {});
+    if (currentIndex + 1 < segments.length) setStatus('running');
+    goToSegment(currentIndex + 1);
+  };
+
   const goBack = () => {
     if (!sessionStartRef.current) return;
     const elapsed =
       status === 'paused' ? pausedElapsedRef.current : Date.now() - sessionStartRef.current;
-    const justStarted = elapsed - cumulativeMs[currentIndex] < BACK_TO_PREVIOUS_MS;
+    // Reps have no clock to restart, so going back always means the one before.
+    const justStarted =
+      segments[currentIndex].reps !== undefined ||
+      elapsed - cumulativeMs[currentIndex] < BACK_TO_PREVIOUS_MS;
     goToSegment(justStarted ? Math.max(0, currentIndex - 1) : currentIndex);
   };
 
@@ -287,19 +313,23 @@ export default function HiitSessionView({ workoutId }: { workoutId: string }) {
     const tick = () => {
       if (!sessionStartRef.current) return;
       const elapsed = Date.now() - sessionStartRef.current;
-      if (elapsed >= totalDurationMs) {
+      let idx = currentIndex;
+      while (idx < segments.length && segments[idx].reps === undefined && cumulativeMs[idx + 1] <= elapsed) idx++;
+      if (idx >= segments.length) {
         finishSession();
         return;
       }
-      let idx = 0;
-      while (idx < segments.length - 1 && cumulativeMs[idx + 1] <= elapsed) idx++;
       setCurrentIndex(idx);
-      setRemainingSeconds(Math.max(0, Math.ceil((cumulativeMs[idx + 1] - elapsed) / 1000)));
+      setRemainingSeconds(
+        segments[idx].reps !== undefined
+          ? 0
+          : Math.max(0, Math.ceil((cumulativeMs[idx + 1] - elapsed) / 1000))
+      );
     };
     tick();
     const interval = setInterval(tick, 500);
     return () => clearInterval(interval);
-  }, [status, segments, cumulativeMs, totalDurationMs, finishSession]);
+  }, [status, currentIndex, segments, cumulativeMs, finishSession]);
 
   // Count the last few seconds of each segment out loud, then beep on the switch.
   const prevIndexRef = useRef(currentIndex);
@@ -331,7 +361,9 @@ export default function HiitSessionView({ workoutId }: { workoutId: string }) {
     scheduleAlert({
       endsAt: sessionStartRef.current + cumulativeMs[currentIndex + 1],
       title: 'Rest Over!',
-      body: next ? `Next: ${next.label}`.slice(0, 200) : 'Time to get back to it.',
+      body: next
+        ? `Next: ${next.label}${next.reps !== undefined ? `, ${segmentAmount(next)}` : ''}`.slice(0, 200)
+        : 'Time to get back to it.',
     });
     return cancelAlert;
   }, [status, currentIndex, seekCount, segments, cumulativeMs, scheduleAlert, cancelAlert]);
@@ -353,6 +385,8 @@ export default function HiitSessionView({ workoutId }: { workoutId: string }) {
       if (status !== 'running' || !sessionStartRef.current) return;
 
       if (document.visibilityState === 'hidden') {
+        // Reps wait for a tap, so nothing is due while away.
+        if (segments[currentIndex].reps !== undefined) return;
         const nextBoundaryAbs = sessionStartRef.current + cumulativeMs[currentIndex + 1];
         const remaining = nextBoundaryAbs - Date.now();
         if (remaining > 0) {
@@ -363,7 +397,7 @@ export default function HiitSessionView({ workoutId }: { workoutId: string }) {
               type: 'SCHEDULE_NOTIFICATION',
               endsAt: nextBoundaryAbs,
               title: nextSegment ? `Next: ${nextSegment.label}` : 'HIIT Session Complete!',
-              body: nextSegment ? `${segmentKindLabel(nextSegment.kind)} — ${nextSegment.seconds}s` : 'Great job — session finished.',
+              body: nextSegment ? `${segmentKindLabel(nextSegment.kind)} — ${segmentAmount(nextSegment)}` : 'Great job — session finished.',
             });
           }
         }
@@ -437,7 +471,9 @@ export default function HiitSessionView({ workoutId }: { workoutId: string }) {
               {workout.rounds} rounds
             </CardTitle>
             <CardDescription>
-              Total time: {formatTime(Math.round(totalDurationMs / 1000))}
+              {totalReps > 0
+                ? `About ${Math.max(1, Math.round((totalDurationMs / 1000 + totalReps * SECONDS_PER_REP) / 60))} min`
+                : `Total time: ${formatTime(Math.round(totalDurationMs / 1000))}`}
               {workout.rounds > 1 &&
                 ` · ${workout.restBetweenRoundsSeconds ?? 30}s rest between rounds`}
             </CardDescription>
@@ -459,7 +495,8 @@ export default function HiitSessionView({ workoutId }: { workoutId: string }) {
                   </Button>
                 </div>
                 <span className="text-muted-foreground">
-                  {interval.workSeconds}s work / {interval.restSeconds}s rest
+                  {interval.reps !== undefined ? `${interval.reps} reps` : `${interval.workSeconds}s work`} /{' '}
+                  {interval.restSeconds}s rest
                 </span>
               </div>
             ))}
@@ -496,7 +533,8 @@ export default function HiitSessionView({ workoutId }: { workoutId: string }) {
 
   const currentSegment = segments[currentIndex];
   const nextSegment = segments[currentIndex + 1];
-  const isPaused = status === 'paused';
+  const isReps = currentSegment.reps !== undefined;
+  const isPaused = status === 'paused' && !isReps;
 
   return (
     <>
@@ -510,43 +548,59 @@ export default function HiitSessionView({ workoutId }: { workoutId: string }) {
           </p>
           <p className="text-xl font-semibold text-center">{currentSegment.label}</p>
           <ProgressRing
-            value={remainingSeconds}
-            max={currentSegment.seconds}
+            value={isReps ? 1 : remainingSeconds}
+            max={isReps ? 1 : currentSegment.seconds}
             size={280}
             strokeWidth={14}
             drawDirection="ccw"
           >
-            <span className="font-mono text-7xl font-bold text-accent tabular-nums">
-              {formatTime(remainingSeconds)}
-            </span>
+            <div className="flex flex-col items-center">
+              <span className="font-mono text-7xl font-bold text-accent tabular-nums">
+                {isReps ? currentSegment.reps : formatTime(remainingSeconds)}
+              </span>
+              {isReps && <span className="text-lg text-muted-foreground">reps</span>}
+            </div>
           </ProgressRing>
           {nextSegment && (
             <p className="text-muted-foreground text-sm">
-              Up next: {nextSegment.label} ({segmentKindLabel(nextSegment.kind)})
+              Up next: {nextSegment.label} (
+              {nextSegment.reps !== undefined ? segmentAmount(nextSegment) : segmentKindLabel(nextSegment.kind)})
             </p>
           )}
           <div className="flex items-center gap-6 mt-4">
             <Button variant="outline" size="icon" className="h-14 w-14 rounded-full" onClick={goBack}>
               <RotateCcw className="!h-6 !w-6" />
-              <span className="sr-only">Restart this interval, or tap twice for the previous one</span>
+              <span className="sr-only">
+                {isReps
+                  ? 'Go back to the previous interval'
+                  : 'Restart this interval, or tap twice for the previous one'}
+              </span>
             </Button>
-            <Button
-              size="icon"
-              className="h-20 w-20 rounded-full"
-              onClick={isPaused ? resumeSession : pauseSession}
-            >
-              {isPaused ? <Play className="!h-9 !w-9" /> : <Pause className="!h-9 !w-9" />}
-              <span className="sr-only">{isPaused ? 'Resume' : 'Pause'}</span>
-            </Button>
-            <Button
-              variant="outline"
-              size="icon"
-              className="h-14 w-14 rounded-full"
-              onClick={() => goToSegment(currentIndex + 1)}
-            >
-              <SkipForward className="!h-6 !w-6" />
-              <span className="sr-only">Skip to the next interval</span>
-            </Button>
+            {isReps ? (
+              <Button className="h-20 rounded-full px-10 text-xl" onClick={completeReps}>
+                <Check className="mr-1 !h-7 !w-7" /> Done
+              </Button>
+            ) : (
+              <>
+                <Button
+                  size="icon"
+                  className="h-20 w-20 rounded-full"
+                  onClick={isPaused ? resumeSession : pauseSession}
+                >
+                  {isPaused ? <Play className="!h-9 !w-9" /> : <Pause className="!h-9 !w-9" />}
+                  <span className="sr-only">{isPaused ? 'Resume' : 'Pause'}</span>
+                </Button>
+                <Button
+                  variant="outline"
+                  size="icon"
+                  className="h-14 w-14 rounded-full"
+                  onClick={() => goToSegment(currentIndex + 1)}
+                >
+                  <SkipForward className="!h-6 !w-6" />
+                  <span className="sr-only">Skip to the next interval</span>
+                </Button>
+              </>
+            )}
           </div>
           <Button variant="ghost" className="text-muted-foreground" onClick={askToFinish}>
             Finish Early
