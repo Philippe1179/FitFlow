@@ -1,6 +1,6 @@
 'use client';
 
-import { useContext, useState, useTransition } from 'react';
+import { useContext } from 'react';
 import { AppContext } from '@/contexts/AppContext';
 import {
   Card,
@@ -11,13 +11,15 @@ import {
 } from './ui/card';
 import { Button } from './ui/button';
 import Link from 'next/link';
-import { ArrowRight, CheckCircle2, Flame, Footprints, LineChart, Moon, Plus, Repeat, Scale, Zap } from 'lucide-react';
+import { ArrowRight, CheckCircle2, ChevronRight, Flame, Footprints, Moon, Plus, Repeat, Zap } from 'lucide-react';
 import { getTodayDayName, calculateStreak, getTodayCardioStats } from '@/lib/utils';
 import { differenceInCalendarDays, parseISO } from 'date-fns';
 import Image from 'next/image';
 import { placeholderImages } from '@/lib/placeholder-images.json';
 import { useToast } from '@/hooks/use-toast';
+import { NumberPickerDialog } from './NumberPickerDialog';
 import { ProgressRing } from './ProgressRing';
+import { StatTile } from './StatTile';
 import { cn } from '@/lib/utils';
 
 export default function Dashboard() {
@@ -34,9 +36,6 @@ export default function Dashboard() {
   const dailyStepGoal = userProfile?.dailyStepGoal || 10000;
   const { steps: todaySteps, didHiit: didHiitToday } = getTodayCardioStats(cardioLogEntries);
   const cardioGoalMet = todaySteps >= dailyStepGoal || didHiitToday;
-
-  const [weightInput, setWeightInput] = useState('');
-  const [isLoggingWeight, startWeightTransition] = useTransition();
 
   const planForToday = activePlan?.weeklyWorkoutPlan.find(
     (p) => p.day.toLowerCase() === today.toLowerCase()
@@ -64,15 +63,10 @@ export default function Dashboard() {
       : latestWeightEntry.weight.toFixed(1)
     : null;
 
-  const handleLogWeight = () => {
-    const val = parseFloat(weightInput);
-    if (isNaN(val) || val <= 0) return;
-    startWeightTransition(async () => {
-      const kg = displayUnit === 'lbs' ? val * 0.453592 : val;
-      await addBodyWeightEntry(kg);
-      setWeightInput('');
-      toast({ title: 'Weight logged!' });
-    });
+  const handleLogWeight = async (value: number) => {
+    if (value <= 0) return;
+    await addBodyWeightEntry(displayUnit === 'lbs' ? value * 0.453592 : value);
+    toast({ title: 'Weight logged!' });
   };
 
   return (
@@ -144,122 +138,73 @@ export default function Dashboard() {
           </CardContent>
         </Card>
 
-        <Card className="lg:col-span-2">
-          <CardHeader>
-            <div className="flex items-center justify-between">
-              <CardTitle>Today's Cardio</CardTitle>
-              {cardioGoalMet && (
-                <span className="flex items-center gap-1 text-sm font-medium text-accent">
-                  <CheckCircle2 className="h-4 w-4" /> Goal Met
-                </span>
-              )}
-            </div>
-            <CardDescription>
-              Hit your daily step goal, or swap in a HIIT session.
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
-            <div className="flex items-center gap-4">
-              <ProgressRing value={todaySteps} max={dailyStepGoal} size={72} strokeWidth={7}>
+        <div className="space-y-4 lg:col-span-2">
+          <div className="grid grid-cols-3 gap-3">
+            <StatTile label="Workouts" value={totalWorkouts} icon={<Repeat className="h-4 w-4 shrink-0" />} />
+            <StatTile
+              label="Day streak"
+              value={streak}
+              icon={
+                <Zap className={cn('h-4 w-4 shrink-0', streak > 0 && 'text-orange-500 dark:text-orange-400')} />
+              }
+            />
+            <NumberPickerDialog
+              title={`Log Weight (${displayUnit})`}
+              initialValue={latestWeightDisplay ?? ''}
+              onSave={handleLogWeight}
+              incrementSteps={[0.1, 0.5, 5]}
+              trigger={
+                <button type="button" aria-label="Log weight" className="rounded-lg">
+                  <StatTile
+                    label="Weight"
+                    value={
+                      latestWeightDisplay ? (
+                        <>
+                          {latestWeightDisplay}{' '}
+                          <span className="text-xs font-normal text-muted-foreground">{displayUnit}</span>
+                        </>
+                      ) : (
+                        'Log'
+                      )
+                    }
+                    icon={<Plus className="h-4 w-4 shrink-0 text-primary" />}
+                  />
+                </button>
+              }
+            />
+          </div>
+
+          <Link href="/cardio" className="block rounded-lg">
+            <Card className="flex items-center gap-4 p-4">
+              <ProgressRing value={todaySteps} max={dailyStepGoal} size={64} strokeWidth={6}>
                 <Footprints className="h-6 w-6 text-accent" />
               </ProgressRing>
-              <div>
-                <div className="text-2xl font-bold font-headline">
+              <div className="min-w-0 flex-1">
+                <div className="flex items-center gap-2 text-sm font-medium text-muted-foreground">
+                  Today&apos;s Cardio
+                  {cardioGoalMet && (
+                    <span className="flex items-center gap-1 text-green-600 dark:text-green-500">
+                      <CheckCircle2 className="h-4 w-4" /> Goal met
+                    </span>
+                  )}
+                </div>
+                <div className="font-headline text-xl font-bold">
                   {todaySteps.toLocaleString()}
-                  <span className="text-base font-normal text-muted-foreground">
+                  <span className="text-sm font-normal text-muted-foreground">
                     {' '}
                     / {dailyStepGoal.toLocaleString()} steps
                   </span>
                 </div>
                 {didHiitToday && (
-                  <p className="text-sm text-muted-foreground flex items-center gap-1 mt-1">
-                    <Flame className="h-4 w-4 text-orange-500 dark:text-orange-400" /> HIIT session completed today
+                  <p className="flex items-center gap-1 text-sm text-muted-foreground">
+                    <Flame className="h-4 w-4 text-orange-500 dark:text-orange-400" /> HIIT session done
                   </p>
                 )}
               </div>
-            </div>
-          </CardContent>
-          <CardContent>
-            <Button asChild variant="outline" className="w-full">
-              <Link href="/cardio">
-                Go to Cardio
-                <ArrowRight className="ml-2 h-4 w-4" />
-              </Link>
-            </Button>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">Total Workouts</CardTitle>
-            <Repeat className="h-4 w-4 text-muted-foreground" />
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold">{totalWorkouts}</div>
-            <p className="text-xs text-muted-foreground">sessions logged</p>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">Activity Streak</CardTitle>
-            <Zap
-              className={cn(
-                'h-4 w-4',
-                streak > 0 ? 'text-orange-500 dark:text-orange-400' : 'text-muted-foreground'
-              )}
-            />
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold font-headline">{streak}</div>
-            <p className="text-xs text-muted-foreground">consecutive active days</p>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">Quick Log Weight</CardTitle>
-            <Scale className="h-4 w-4 text-muted-foreground" />
-          </CardHeader>
-          <CardContent>
-            <div className="flex items-center gap-2">
-              <input
-                type="number"
-                step="0.1"
-                placeholder={displayUnit}
-                value={weightInput}
-                onChange={(e) => setWeightInput(e.target.value)}
-                className="w-full h-8 text-sm px-2 rounded-md border border-input bg-background"
-              />
-              <Button
-                size="icon"
-                className="h-8 w-8 shrink-0"
-                disabled={isLoggingWeight || !weightInput}
-                onClick={handleLogWeight}
-              >
-                <Plus className="h-4 w-4" />
-              </Button>
-            </div>
-            <p className="text-xs text-muted-foreground mt-1">
-              {latestWeightDisplay ? `Last: ${latestWeightDisplay} ${displayUnit}` : 'No entries yet'}
-            </p>
-          </CardContent>
-        </Card>
-
-        <Card className="flex flex-col">
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">Progress</CardTitle>
-            <LineChart className="h-4 w-4 text-muted-foreground" />
-          </CardHeader>
-          <CardContent className="flex-1 flex items-end">
-            <Button asChild variant="outline" size="sm" className="w-full">
-              <Link href="/progress">
-                View Progress
-                <ArrowRight className="ml-2 h-4 w-4" />
-              </Link>
-            </Button>
-          </CardContent>
-        </Card>
+              <ChevronRight className="h-5 w-5 shrink-0 text-muted-foreground" />
+            </Card>
+          </Link>
+        </div>
       </div>
     </div>
   );
