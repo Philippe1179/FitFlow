@@ -19,7 +19,7 @@ const toLifts = (sets: ExerciseLog['sets']): Lift[] =>
     .map((set) => ({ weight: set.weight as number, reps: Number(set.reps) }))
     .filter(({ reps }) => reps > 0);
 
-const sameExercise = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
+export const sameExercise = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
 
 /**
  * Finds exercises where this workout beat everything logged before. The first

@@ -16,6 +16,7 @@ import {
   Check,
   CheckCircle2,
   ChevronDown,
+  TrendingUp,
   Flame,
   Dumbbell,
   Wind,
@@ -41,6 +42,7 @@ import { useToast } from '@/hooks/use-toast';
 import { useTimerAlert } from '@/hooks/use-timer-alert';
 import { InstallForAlertsHint } from './InstallForAlertsHint';
 import { getAutoStartRest } from '@/lib/auto-rest';
+import { getNextWeight } from '@/lib/next-weight';
 import { findNewRecords, formatRecord } from '@/lib/personal-records';
 import Image from 'next/image';
 import { createPortal } from 'react-dom';
@@ -542,6 +544,17 @@ export default function WorkoutDayView({ day }: { day: string }) {
     }
   };
 
+  /** Fills in a weight for the sets that are still to do. */
+  const handleUseWeight = (exName: string, weight: number) => {
+    setExerciseState((prev) => ({
+      ...prev,
+      [exName]: {
+        ...prev[exName],
+        sets: prev[exName].sets.map((set) => (set.completed ? set : { ...set, weight })),
+      },
+    }));
+  };
+
   const handleCopyPreviousSet = (exName: string, setIndex: number) => {
     const previousSet = exerciseState[exName]?.sets[setIndex - 1];
     if (previousSet) {
@@ -813,6 +826,7 @@ export default function WorkoutDayView({ day }: { day: string }) {
     );
   }
 
+  const weightUnit = userProfile?.displayWeightUnit || 'kg';
   const doneCount = dayPlan.exercises.filter((ex) => isExerciseDone(ex.name)).length;
   const handleFinishClick = () => {
     const hasStarted = Object.values(exerciseState).some(({ sets }) => sets.some((set) => set.completed));
@@ -884,6 +898,11 @@ export default function WorkoutDayView({ day }: { day: string }) {
           const sets = exerciseState[ex.name]?.sets ?? [];
           const lastDoneSet = sets.findLastIndex((set) => set.completed);
           const notes = exerciseState[ex.name]?.notes;
+          const history = getNextWeight(ex, completedWorkouts, weightUnit);
+          const nextWeight =
+            history?.next && sets.some((set) => !set.completed && Number(set.weight) !== history.next)
+              ? history.next
+              : null;
           return (
             <Card
               key={ex.name}
@@ -929,6 +948,12 @@ export default function WorkoutDayView({ day }: { day: string }) {
                           Target: {ex.sets} sets of {ex.reps} reps
                           <br />
                           Suggestion: {ex.weightOrOption}
+                          {history && (
+                            <>
+                              <br />
+                              Last time: {history.last}
+                            </>
+                          )}
                         </CardDescription>
                       </div>
                       <div className="flex -my-2 -mr-2">
@@ -979,6 +1004,15 @@ export default function WorkoutDayView({ day }: { day: string }) {
                     </div>
                   </CardHeader>
                   <CardContent className="space-y-4 pt-0">
+                    {nextWeight && (
+                      <div className="flex items-center gap-3 rounded-lg bg-primary/10 py-2 pl-3 pr-2 text-sm">
+                        <TrendingUp className="h-5 w-5 shrink-0 text-primary" />
+                        <span className="flex-1">You hit every rep last time. Go heavier?</span>
+                        <Button size="sm" onClick={() => handleUseWeight(ex.name, nextWeight)}>
+                          Use {nextWeight} {weightUnit}
+                        </Button>
+                      </div>
+                    )}
                     <div className="grid grid-cols-[5.25rem,1fr,1fr] sm:grid-cols-[7.5rem,1fr,1fr,8rem] items-center gap-2 sm:gap-4 text-sm text-center font-semibold text-muted-foreground">
                       <Checkbox
                         checked={

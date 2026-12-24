@@ -1,0 +1,80 @@
+import { act, fireEvent, render, screen } from '@testing-library/react';
+import type { ComponentProps } from 'react';
+import { beforeEach, expect, it, vi } from 'vitest';
+import HiitSessionView from '@/components/HiitSessionView';
+import { AppContext } from '@/contexts/AppContext';
+
+vi.mock('@/app/actions', () => ({}));
+vi.mock('@/firebase', () => ({ initializeFirebase: () => ({}), useAuth: () => null, useFirebase: () => ({}) }));
+
+const addCardioLogEntry = vi.fn();
+const openSession = () => {
+  const context = {
+    hiitWorkouts: [
+      {
+        id: 'h',
+        name: 'Burner',
+        rounds: 2,
+        restBetweenRoundsSeconds: 30,
+        source: 'manual',
+        intervals: [
+          { name: 'Jacks', workSeconds: 40, restSeconds: 20 },
+          { name: 'Squats', workSeconds: 40, restSeconds: 20 },
+        ],
+      },
+    ],
+    addCardioLogEntry,
+  } as unknown as ComponentProps<typeof AppContext.Provider>['value'];
+  return render(
+    <AppContext.Provider value={context}>
+      <HiitSessionView workoutId="h" />
+    </AppContext.Provider>
+  );
+};
+const click = (name: string | RegExp) => act(async () => fireEvent.click(screen.getByRole('button', { name })));
+const wait = (seconds: number) => act(async () => vi.advanceTimersByTime(seconds * 1000));
+
+beforeEach(() => {
+  vi.useFakeTimers();
+  addCardioLogEntry.mockClear();
+});
+
+it('runs through every segment on time and logs the session once', async () => {
+  openSession();
+  await click('Start Session');
+  expect(screen.getByText('Round 1 of 2 · Work')).toBeTruthy();
+  await wait(41);
+  expect(screen.getByText('Round 1 of 2 · Rest')).toBeTruthy();
+  await wait(60); // 101 s: the break after round 1
+  expect(screen.getByText('Round 1 of 2 · Round Break')).toBeTruthy();
+  await wait(30);
+  expect(screen.getByText('Round 2 of 2 · Work')).toBeTruthy();
+  expect(addCardioLogEntry).not.toHaveBeenCalled();
+  await wait(100);
+  expect(screen.getByText('Session Complete!')).toBeTruthy();
+  expect(addCardioLogEntry).toHaveBeenCalledTimes(1);
+});
+
+it('stops the clock while paused', async () => {
+  openSession();
+  await click('Start Session');
+  await wait(10);
+  expect(screen.getByText('0:30')).toBeTruthy();
+  await click('Pause');
+  await wait(300);
+  expect(screen.getByText('0:30')).toBeTruthy();
+  await click('Resume');
+  await wait(5);
+  expect(screen.getByText('0:25')).toBeTruthy();
+});
+
+it('offers to continue after the app was closed', async () => {
+  const { unmount } = openSession();
+  await click('Start Session');
+  await wait(65);
+  unmount();
+  openSession();
+  await click(/Continue Session/);
+  expect(screen.getByText('Squats')).toBeTruthy();
+  expect(screen.getByText('0:40')).toBeTruthy();
+});
