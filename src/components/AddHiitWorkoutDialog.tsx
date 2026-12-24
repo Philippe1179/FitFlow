@@ -303,17 +303,16 @@ export function AddHiitWorkoutDialog({
               {intervals.map((interval, index) => (
                 <div
                   key={index}
-                  className="flex flex-col gap-2 rounded-md border p-2 sm:grid sm:grid-cols-[1fr,auto,auto,auto,auto,auto,auto] sm:items-center"
+                  className="flex flex-wrap items-end gap-2 rounded-md border p-2"
                 >
                   <Input
                     value={interval.name}
                     onChange={(e) => updateInterval(index, 'name', e.target.value)}
                     placeholder="Exercise name"
-                    className="min-w-0"
                   />
-                  <div className="flex items-center gap-2 sm:contents">
+                  <div className="flex items-center gap-2">
                     <div className="flex flex-col gap-0.5">
-                      <span className="text-[10px] uppercase tracking-wide text-muted-foreground sm:hidden">
+                      <span className="text-[10px] uppercase tracking-wide text-muted-foreground">
                         {interval.reps !== undefined ? 'Reps' : 'Work (s)'}
                       </span>
                       <Input
@@ -333,7 +332,7 @@ export function AddHiitWorkoutDialog({
                     <div
                       role="group"
                       aria-label="Seconds or reps"
-                      className="flex self-end rounded-md border p-0.5 sm:self-auto"
+                      className="flex self-end rounded-md border p-0.5"
                     >
                       {[false, true].map((usesReps) => {
                         const isSelected = usesReps === (interval.reps !== undefined);
@@ -352,7 +351,7 @@ export function AddHiitWorkoutDialog({
                       })}
                     </div>
                     <div className="flex flex-col gap-0.5">
-                      <span className="text-[10px] uppercase tracking-wide text-muted-foreground sm:hidden">
+                      <span className="text-[10px] uppercase tracking-wide text-muted-foreground">
                         Rest (s)
                       </span>
                       <Input
@@ -364,7 +363,7 @@ export function AddHiitWorkoutDialog({
                       />
                     </div>
                   </div>
-                  <div className="flex items-center gap-1 justify-end sm:contents">
+                  <div className="ml-auto flex items-center gap-1">
                     <Button
                       variant="ghost"
                       size="icon"
@@ -406,10 +405,11 @@ export function AddHiitWorkoutDialog({
                   </div>
                 </div>
               ))}
-              <p className="text-xs text-muted-foreground">
-                Columns: exercise name, seconds or reps, rest (seconds).
-                {userProfile && ' Use the reroll icon to get an AI-suggested swap for one exercise.'}
-              </p>
+              {userProfile && (
+                <p className="text-xs text-muted-foreground">
+                  Use the reroll icon to get an AI-suggested swap for one exercise.
+                </p>
+              )}
             </div>
           </div>
           <DialogFooter>
