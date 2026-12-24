@@ -1,16 +1,14 @@
 /** Each voice has clips 1.wav to 5.wav and preview.mp3 in public/audio/countdown/<id>/. */
 export const COUNTDOWN_VOICES = [
-  { id: 'heart', name: 'Heart', description: 'American, female' },
   { id: 'bella', name: 'Bella', description: 'American, female' },
+  { id: 'heart', name: 'Heart', description: 'American, female' },
   { id: 'michael', name: 'Michael', description: 'American, male' },
-  { id: 'puck', name: 'Puck', description: 'American, male' },
-  { id: 'george', name: 'George', description: 'British, male' },
-  { id: 'isabella', name: 'Isabella', description: 'British, female' },
+  { id: 'emma', name: 'Emma', description: 'British, female' },
 ] as const;
 
 export type CountdownVoiceId = (typeof COUNTDOWN_VOICES)[number]['id'];
 
-const DEFAULT_VOICE: CountdownVoiceId = 'heart';
+const DEFAULT_VOICE: CountdownVoiceId = 'bella';
 const STORAGE_KEY = 'fitflow-countdown-voice';
 
 export const countdownClipUrl = (voice: CountdownVoiceId, file: string) =>
