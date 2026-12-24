@@ -15,6 +15,18 @@ self.addEventListener('notificationclick', (event) => {
   );
 });
 
+// Sent by the server when a timer ends (see src/lib/timer-alerts.ts). iOS revokes
+// permission if a push shows nothing, so always show it.
+self.addEventListener('push', (event) => {
+  const { title, body } = event.data?.json() ?? { title: 'Rest Over!', body: '' };
+  event.waitUntil(
+    self.registration
+      .showNotification(title, { body, tag: 'rest-timer', renotify: true, vibrate: [200, 100, 200] })
+      .then(() => self.registration.getNotifications({ tag: 'rest-timer-info' }))
+      .then((running) => running.forEach((n) => n.close()))
+  );
+});
+
 self.addEventListener('message', (event) => {
   if (event.data.type === 'SCHEDULE_NOTIFICATION') {
     if (scheduledTimeout) {

@@ -35,6 +35,8 @@ import type {
   WorkoutDayPlan,
 } from '@/lib/types';
 import { useToast } from '@/hooks/use-toast';
+import { useTimerAlert } from '@/hooks/use-timer-alert';
+import { InstallForAlertsHint } from './InstallForAlertsHint';
 import Image from 'next/image';
 import { createPortal } from 'react-dom';
 import { placeholderImages } from '@/lib/placeholder-images.json';
@@ -85,6 +87,7 @@ export default function WorkoutDayView({ day }: { day: string }) {
   const [activeTimerKey, setActiveTimerKey] = useState<string | null>(null);
   const timerEndTimeRef = useRef<number | null>(null);
   const swRegistrationRef = useRef<ServiceWorkerRegistration | null>(null);
+  const { scheduleAlert, cancelAlert, isAlertScheduled } = useTimerAlert();
   const [notifPermission, setNotifPermission] = useState<NotificationPermission | null>(null);
 
   // Sound effect state
@@ -324,13 +327,16 @@ export default function WorkoutDayView({ day }: { day: string }) {
                 body: `Ends at ${endTime}`,
               });
 
-              // Schedule the "Rest Over!" notification for when the timer ends
-              sw.postMessage({
-                type: 'SCHEDULE_NOTIFICATION',
-                endsAt: timerEndTimeRef.current,
-                title: 'Rest Over!',
-                body: 'Time for your next set.',
-              });
+              // The server normally sends "Rest Over!". If it couldn't take the
+              // alert, fall back to the service worker, which the phone may suspend.
+              if (!isAlertScheduled()) {
+                sw.postMessage({
+                  type: 'SCHEDULE_NOTIFICATION',
+                  endsAt: timerEndTimeRef.current,
+                  title: 'Rest Over!',
+                  body: 'Time for your next set.',
+                });
+              }
             }
           }
         }
@@ -350,7 +356,7 @@ export default function WorkoutDayView({ day }: { day: string }) {
     };
     document.addEventListener('visibilitychange', handleVisibilityChange);
     return () => document.removeEventListener('visibilitychange', handleVisibilityChange);
-  }, [scheduleBackgroundBeep, cancelBackgroundBeep]);
+  }, [scheduleBackgroundBeep, cancelBackgroundBeep, isAlertScheduled]);
 
   useEffect(() => {
     const playSound = (freq: number, duration: number) => {
@@ -410,10 +416,12 @@ export default function WorkoutDayView({ day }: { day: string }) {
     setTimerTotalSeconds(duration);
     setIsTimerRunning(true);
     setActiveTimerKey(`${exName}-${setIndex}`);
+    scheduleAlert({ endsAt: endTime, title: 'Rest Over!', body: 'Time for your next set.' });
   };
 
   const stopTimer = () => {
     cancelNotification();
+    cancelAlert();
     cancelBackgroundBeep();
     timerEndTimeRef.current = null;
     setIsTimerRunning(false);
@@ -774,6 +782,8 @@ export default function WorkoutDayView({ day }: { day: string }) {
           Finish & Log Workout
         </Button>
       </div>
+
+      <InstallForAlertsHint />
 
       {notifPermission === 'default' && (
         <div className="flex items-center justify-between gap-3 rounded-lg border border-primary/30 bg-primary/5 px-4 py-3 text-sm">
