@@ -109,7 +109,7 @@ export default function AppLayout({ children }: { children: ReactNode }) {
           <NavItems />
         </SidebarContent>
       </Sidebar>
-      <SidebarInset>
+      <SidebarInset className="min-w-0">
         <header className="flex h-14 items-center gap-4 border-b bg-background px-4 lg:h-[60px] lg:px-6">
           <div className="w-full flex-1">
             <Link href="/" className="inline-flex items-center gap-2 font-headline text-lg font-semibold md:hidden">

@@ -11,11 +11,15 @@ import {
 } from './ui/card';
 import { Button } from './ui/button';
 import Link from 'next/link';
-import { ArrowRight, CalendarDays, Library, Moon, CheckCircle2 } from 'lucide-react';
-import { getTodayDayName } from '@/lib/utils';
+import { ArrowRight, CalendarDays, CheckCircle2, ChevronRight, Dumbbell, Library, Moon } from 'lucide-react';
+import type { WorkoutDayPlan } from '@/lib/types';
+import { cn, getTodayDayName } from '@/lib/utils';
 import Image from 'next/image';
 import { placeholderImages } from '@/lib/placeholder-images.json';
 import { startOfWeek, endOfWeek, isWithinInterval, parseISO } from 'date-fns';
+
+const countExercises = ({ exercises }: WorkoutDayPlan) =>
+  `${exercises.length} ${exercises.length === 1 ? 'exercise' : 'exercises'}`;
 
 export default function WeeklyPlan() {
   const { activePlan, completedWorkouts } = useContext(AppContext);
@@ -78,8 +82,14 @@ export default function WeeklyPlan() {
     'Saturday',
   ];
 
+  const findPlan = (day: string) =>
+    activePlan.weeklyWorkoutPlan.find((p) => p.day.toLowerCase() === day.toLowerCase());
+  const planForToday = findPlan(today);
+  const isTodayRest = !planForToday?.exercises.length;
+  const isTodayCompleted = completedDaysThisWeek.has(today);
+
   return (
-    <div className="p-4 md:p-6 space-y-6">
+    <div className="p-4 md:p-6 space-y-6 max-w-3xl">
       <div className="flex flex-col md:flex-row md:items-center md:justify-between space-y-2 md:space-y-0">
         <div>
           <h1 className="text-3xl font-bold tracking-tighter flex items-center">
@@ -97,81 +107,97 @@ export default function WeeklyPlan() {
           </Link>
         </Button>
       </div>
-      <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-        {allDays.map((day) => {
-          const planForDay = activePlan.weeklyWorkoutPlan.find(
-            (p) => p.day.toLowerCase() === day.toLowerCase()
-          );
-          const isToday = day.toLowerCase() === today.toLowerCase();
-          const isRestDay = !planForDay || planForDay.exercises.length === 0;
-          const isCompleted = completedDaysThisWeek.has(day);
 
-          return (
-            <Card
-              key={day}
-              className={`flex flex-col ${
-                isToday ? 'border-primary ring-2 ring-primary' : ''
-              } ${
-                isCompleted ? 'bg-green-50/50 dark:bg-green-900/20' : ''
-              }`}
-            >
-              <CardHeader>
-                <CardTitle className="flex justify-between items-center">
-                  <div className="flex items-center gap-2">
-                    {day}
-                    {isCompleted && (
-                      <CheckCircle2 className="h-5 w-5 text-green-600 dark:text-green-500" />
+      <Card className="border-primary ring-1 ring-primary">
+        <CardHeader>
+          <div className="flex items-center justify-between gap-4">
+            <CardTitle>{today}</CardTitle>
+            <span className="text-xs font-medium text-primary bg-primary/10 px-2 py-1 rounded-full">
+              TODAY
+            </span>
+          </div>
+          <CardDescription>
+            {isTodayRest
+              ? `Rest day. ${planForToday?.notes || planForToday?.cardio || 'Enjoy your recovery.'}`
+              : isTodayCompleted
+              ? 'Workout complete. Nice work!'
+              : `${countExercises(planForToday)} planned`}
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          {!isTodayRest && (
+            <ul className="space-y-2 text-sm">
+              {planForToday.exercises.map((ex) => (
+                <li key={ex.name} className="flex justify-between gap-4">
+                  <span className="min-w-0 truncate">{ex.name}</span>
+                  <span className="shrink-0 text-muted-foreground">
+                    {ex.sets} x {ex.reps}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+          {planForToday && (
+            <Button asChild size="lg" className="w-full">
+              <Link href={`/workout/${today}`}>
+                {isTodayRest ? 'View Suggestions' : isTodayCompleted ? 'Review Workout' : 'Start Workout'}
+                <ArrowRight className="ml-2 h-4 w-4" />
+              </Link>
+            </Button>
+          )}
+        </CardContent>
+      </Card>
+
+      <div className="space-y-3">
+        <h2 className="text-lg font-semibold">Rest of the week</h2>
+        <Card className="divide-y overflow-hidden">
+          {allDays
+            .filter((day) => day !== today)
+            .map((day) => {
+              const plan = findPlan(day);
+              const isRestDay = !plan?.exercises.length;
+              const isCompleted = completedDaysThisWeek.has(day);
+              const Icon = isCompleted ? CheckCircle2 : isRestDay ? Moon : Dumbbell;
+              const row = (
+                <>
+                  <Icon
+                    className={cn(
+                      'h-5 w-5 shrink-0',
+                      isCompleted ? 'text-green-600 dark:text-green-500' : 'text-muted-foreground'
                     )}
-                  </div>
-                  {isToday && (
-                    <span className="text-xs font-medium text-primary bg-primary/10 px-2 py-1 rounded-full">
-                      TODAY
+                  />
+                  <span className="min-w-0 flex-1">
+                    <span className="flex items-baseline justify-between gap-4">
+                      <span className="font-medium">{day}</span>
+                      <span className="shrink-0 text-sm text-muted-foreground">
+                        {isCompleted && <span className="sr-only">Completed, </span>}
+                        {isRestDay ? 'Rest day' : countExercises(plan)}
+                      </span>
                     </span>
-                  )}
-                </CardTitle>
-              </CardHeader>
-              <CardContent className="flex-grow">
-                {isRestDay ? (
-                  <div className="flex flex-col items-center justify-center h-full text-center">
-                    <Moon className="w-10 h-10 text-muted-foreground mb-2" />
-                    <h3 className="font-semibold">Rest Day</h3>
-                    <p className="text-sm text-muted-foreground line-clamp-2">
-                      {planForDay?.notes ||
-                        planForDay?.cardio ||
-                        'Enjoy your recovery.'}
-                    </p>
-                  </div>
-                ) : (
-                  <>
-                    <CardDescription>
-                      {planForDay.exercises.length} exercises planned.
-                    </CardDescription>
-                    <ul className="text-sm text-muted-foreground mt-2 space-y-1 list-disc list-inside">
-                      {planForDay.exercises.slice(0, 3).map((ex) => (
-                        <li key={ex.name} className="truncate">
-                          {ex.name}
-                        </li>
-                      ))}
-                      {planForDay.exercises.length > 3 && (
-                        <li>...and more</li>
-                      )}
-                    </ul>
-                  </>
-                )}
-              </CardContent>
-              {planForDay && (
-                <CardContent>
-                  <Button asChild className="w-full">
-                    <Link href={`/workout/${day}`}>
-                      {isRestDay ? 'View Suggestions' : 'View Workout'}{' '}
-                      <ArrowRight className="ml-2 h-4 w-4" />
-                    </Link>
-                  </Button>
-                </CardContent>
-              )}
-            </Card>
-          );
-        })}
+                    {!isRestDay && (
+                      <span className="block truncate text-sm text-muted-foreground">
+                        {plan.exercises.map((ex) => ex.name).join(', ')}
+                      </span>
+                    )}
+                  </span>
+                </>
+              );
+              return plan ? (
+                <Link
+                  key={day}
+                  href={`/workout/${day}`}
+                  className="flex min-h-14 items-center gap-4 px-4 py-3 transition-colors hover:bg-muted/50"
+                >
+                  {row}
+                  <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" />
+                </Link>
+              ) : (
+                <div key={day} className="flex min-h-14 items-center gap-4 py-3 pl-4 pr-12">
+                  {row}
+                </div>
+              );
+            })}
+        </Card>
       </div>
     </div>
   );
