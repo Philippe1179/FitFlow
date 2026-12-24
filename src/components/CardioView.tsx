@@ -23,6 +23,7 @@ import {
 } from 'lucide-react';
 import { NumberPickerDialog } from './NumberPickerDialog';
 import { AddHiitWorkoutDialog } from './AddHiitWorkoutDialog';
+import { ConfirmDeleteButton } from './ConfirmDeleteButton';
 import { ProgressRing } from './ProgressRing';
 import { CelebrationCheck } from './CelebrationCheck';
 import {
@@ -356,14 +357,7 @@ export default function CardioView() {
                     <span className="text-muted-foreground">
                       {new Date(entry.date).toLocaleDateString()}
                     </span>
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      className="h-6 w-6 opacity-0 group-hover:opacity-100"
-                      onClick={() => deleteCardioLogEntry(entry.id)}
-                    >
-                      <Trash2 className="h-3 w-3 text-destructive" />
-                    </Button>
+                    <ConfirmDeleteButton item="this entry" onConfirm={() => deleteCardioLogEntry(entry.id)} />
                   </div>
                 </div>
               ))}

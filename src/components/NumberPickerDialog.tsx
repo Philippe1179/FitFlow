@@ -69,7 +69,7 @@ export function NumberPickerDialog({
           </Button>
           <Input 
             type="number" 
-            className="text-center text-4xl font-bold h-16 w-28 border-2 focus-visible:ring-primary"
+            className="text-center text-4xl font-bold h-16 w-36 border-2 focus-visible:ring-primary"
             value={currentValue}
             onChange={(e) => setCurrentValue(e.target.value)}
             // Hide the default number input spinners

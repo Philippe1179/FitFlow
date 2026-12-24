@@ -34,6 +34,9 @@ import {
 } from '@/components/ui/accordion';
 import * as AccordionPrimitive from '@radix-ui/react-accordion';
 import { cn } from '@/lib/utils';
+import { ConfirmDeleteButton } from './ConfirmDeleteButton';
+import { StatTile } from './StatTile';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from './ui/tabs';
 import { formatRecord } from '@/lib/personal-records';
 
 type AdjustmentState = {
@@ -205,419 +208,409 @@ export default function ProgressDashboard() {
 
   return (
     <div className="p-4 md:p-6 space-y-6">
-      <div className="flex flex-col md:flex-row md:items-center md:justify-between space-y-2 md:space-y-0">
+      <div className="flex items-center justify-between gap-4">
         <h1 className="text-3xl font-bold tracking-tighter">Your Progress</h1>
-        <Button onClick={handleAdjustPlan} disabled={isAdjusting || !activePlan}>
-          <Wand2 className="mr-2" />
-          {isAdjusting ? 'Analyzing...' : 'AI Adjust Active Plan'}
+        <Button variant="outline" size="sm" onClick={handleAdjustPlan} disabled={isAdjusting || !activePlan}>
+          <Wand2 className="mr-2 h-4 w-4" />
+          {isAdjusting ? 'Analyzing...' : 'AI Adjust Plan'}
         </Button>
       </div>
 
-      <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
-        <Card>
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">Total Workouts</CardTitle>
-            <Repeat className="h-4 w-4 text-muted-foreground" />
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold">{stats.totalWorkouts}</div>
-            <p className="text-xs text-muted-foreground">sessions logged</p>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">Activity Streak</CardTitle>
-            <Zap
-              className={cn(
-                'h-4 w-4',
-                stats.streak > 0 ? 'text-orange-500 dark:text-orange-400' : 'text-muted-foreground'
-              )}
+      <Tabs defaultValue="overview">
+        <TabsList className="grid h-11 w-full grid-cols-3 bg-border md:w-96">
+          <TabsTrigger value="overview" className="h-full data-[state=active]:bg-card">Overview</TabsTrigger>
+          <TabsTrigger value="records" className="h-full data-[state=active]:bg-card">Records</TabsTrigger>
+          <TabsTrigger value="history" className="h-full data-[state=active]:bg-card">History</TabsTrigger>
+        </TabsList>
+
+        <TabsContent value="overview" className="mt-4 space-y-4">
+          <div className="grid grid-cols-2 gap-4">
+            <StatTile
+              label="Workouts"
+              value={stats.totalWorkouts}
+              icon={<Repeat className="h-4 w-4 shrink-0" />}
             />
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold font-headline">{stats.streak}</div>
-            <p className="text-xs text-muted-foreground">consecutive active days</p>
-          </CardContent>
-        </Card>
-      </div>
+            <StatTile
+              label="Day streak"
+              value={stats.streak}
+              icon={
+                <Zap
+                  className={cn('h-4 w-4 shrink-0', stats.streak > 0 && 'text-orange-500 dark:text-orange-400')}
+                />
+              }
+            />
+          </div>
 
-      <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-7">
-        <Card className="lg:col-span-4">
-          <CardHeader>
-            <CardTitle className="flex items-center">
-              <CalendarDays className="mr-2" />
-              This Week's Activity
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="pl-2">
-            <ResponsiveContainer width="100%" height={350}>
-              <BarChart data={chartData}>
-                <XAxis
-                  dataKey="name"
-                  stroke="#888888"
-                  fontSize={12}
-                  tickLine={false}
-                  axisLine={false}
-                />
-                <YAxis
-                  stroke="#888888"
-                  fontSize={12}
-                  tickLine={false}
-                  axisLine={false}
-                  tickFormatter={(value) => `${value}`}
-                  allowDecimals={false}
-                />
-                <Bar
-                  dataKey="total"
-                  fill="hsl(var(--primary))"
-                  radius={[4, 4, 0, 0]}
-                />
-              </BarChart>
-            </ResponsiveContainer>
-          </CardContent>
-        </Card>
-        <Card className="lg:col-span-3">
-          <CardHeader>
-            <div className="flex justify-between items-center">
+          <Card>
+            <CardHeader>
               <CardTitle className="flex items-center">
-                <Award className="mr-2" />
-                Personal Records
+                <CalendarDays className="mr-2" />
+                This Week's Activity
               </CardTitle>
-              <Button size="sm" onClick={() => setIsAddPrDialogOpen(true)}>
-                <Plus className="mr-2 h-4 w-4" /> Add PR
-              </Button>
-            </div>
-            <CardDescription>Added when you beat your best in a workout. You can also add your own.</CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-2 max-h-[300px] overflow-y-auto">
-            {personalRecords.length > 0 ? (
-              personalRecords.map((pr) => {
-                return (
-                  <div
-                    key={pr.id}
-                    className="flex justify-between items-center text-sm p-2 rounded-lg bg-muted/50 group cursor-pointer hover:bg-muted"
-                    onClick={() => setSelectedExercise(pr.exerciseName)}
-                  >
-                    <div>
-                      <span className="font-medium">{pr.exerciseName}</span>
-                      <p className="text-xs text-muted-foreground">
-                        {new Date(pr.date).toLocaleDateString()}
-                      </p>
-                    </div>
-                    <div className="flex items-center gap-4">
-                      <span className="text-muted-foreground">
-                        {formatRecord(pr, userProfile?.displayWeightUnit)}
-                      </span>
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        className="h-6 w-6 opacity-0 group-hover:opacity-100"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          deletePersonalRecord(pr.id);
-                        }}
-                      >
-                        <Trash2 className="h-4 w-4 text-destructive" />
-                      </Button>
-                    </div>
-                  </div>
-                );
-              })
-            ) : (
-              <p className="text-sm text-muted-foreground text-center py-8">
-                No personal records yet. Beat a past workout, or add one yourself!
-              </p>
-            )}
-          </CardContent>
-        </Card>
-      </div>
+            </CardHeader>
+            <CardContent className="pl-2">
+              <ResponsiveContainer width="100%" height={180}>
+                <BarChart data={chartData}>
+                  <XAxis
+                    dataKey="name"
+                    stroke="#888888"
+                    fontSize={12}
+                    tickLine={false}
+                    axisLine={false}
+                  />
+                  <YAxis
+                    stroke="#888888"
+                    fontSize={12}
+                    tickLine={false}
+                    axisLine={false}
+                    tickFormatter={(value) => `${value}`}
+                    allowDecimals={false}
+                  />
+                  <Bar
+                    dataKey="total"
+                    fill="hsl(var(--primary))"
+                    radius={[4, 4, 0, 0]}
+                  />
+                </BarChart>
+              </ResponsiveContainer>
+            </CardContent>
+          </Card>
 
-      <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center">
-            <Footprints className="mr-2 text-accent" />
-            Cardio Activity
-          </CardTitle>
-          <CardDescription>Steps this week, with your daily goal as a dashed line. The flame marks days you logged a HIIT session.</CardDescription>
-        </CardHeader>
-        <CardContent className="pl-2">
-          <ResponsiveContainer width="100%" height={300}>
-            <BarChart data={cardioChartData}>
-              <XAxis
-                dataKey="name"
-                stroke="#888888"
-                fontSize={12}
-                tickLine={false}
-                axisLine={false}
-              />
-              <YAxis
-                stroke="#888888"
-                fontSize={12}
-                tickLine={false}
-                axisLine={false}
-                tickFormatter={(value) => `${value}`}
-                allowDecimals={false}
-              />
-              <Tooltip formatter={(v) => [`${v} steps`, 'Steps']} />
-              <ReferenceLine
-                y={dailyStepGoal}
-                stroke="hsl(var(--accent))"
-                strokeDasharray="4 4"
-                strokeOpacity={0.7}
-              />
-              <Bar dataKey="steps" fill="hsl(var(--accent))" radius={[4, 4, 0, 0]} />
-            </BarChart>
-          </ResponsiveContainer>
-          <div className="grid grid-cols-7 gap-1 mt-2 px-2">
-            {cardioChartData.map((day) => (
-              <div key={day.name} className="flex flex-col items-center gap-1">
-                <Flame
-                  className={cn(
-                    'h-4 w-4',
-                    day.hiit ? 'text-orange-500 dark:text-orange-400' : 'text-muted-foreground/20'
-                  )}
-                />
-                <span className="text-xs text-muted-foreground">{day.name}</span>
+          <Card>
+            <CardHeader>
+              <CardTitle className="flex items-center">
+                <Footprints className="mr-2 text-accent" />
+                Cardio Activity
+              </CardTitle>
+              <CardDescription>Steps this week, with your daily goal as a dashed line. The flame marks days you logged a HIIT session.</CardDescription>
+            </CardHeader>
+            <CardContent className="pl-2">
+              <ResponsiveContainer width="100%" height={200}>
+                <BarChart data={cardioChartData}>
+                  <XAxis
+                    dataKey="name"
+                    stroke="#888888"
+                    fontSize={12}
+                    tickLine={false}
+                    axisLine={false}
+                  />
+                  <YAxis
+                    stroke="#888888"
+                    fontSize={12}
+                    tickLine={false}
+                    axisLine={false}
+                    tickFormatter={(value) => `${value}`}
+                    allowDecimals={false}
+                  />
+                  <Tooltip formatter={(v) => [`${v} steps`, 'Steps']} />
+                  <ReferenceLine
+                    y={dailyStepGoal}
+                    stroke="hsl(var(--accent))"
+                    strokeDasharray="4 4"
+                    strokeOpacity={0.7}
+                  />
+                  <Bar dataKey="steps" fill="hsl(var(--accent))" radius={[4, 4, 0, 0]} />
+                </BarChart>
+              </ResponsiveContainer>
+              <div className="grid grid-cols-7 gap-1 mt-2 px-2">
+                {cardioChartData.map((day) => (
+                  <div key={day.name} className="flex flex-col items-center gap-1">
+                    <Flame
+                      className={cn(
+                        'h-4 w-4',
+                        day.hiit ? 'text-orange-500 dark:text-orange-400' : 'text-muted-foreground/20'
+                      )}
+                    />
+                    <span className="text-xs text-muted-foreground">{day.name}</span>
+                  </div>
+                ))}
               </div>
-            ))}
-          </div>
-        </CardContent>
-      </Card>
+            </CardContent>
+          </Card>
 
-      <Card>
-        <CardHeader>
-          <div className="flex justify-between items-center">
-            <CardTitle className="flex items-center">
-              <Scale className="mr-2" />
-              Body Weight
-            </CardTitle>
-            <div className="flex items-center gap-2">
-              <input
-                type="number"
-                step="0.1"
-                placeholder={userProfile?.displayWeightUnit === 'lbs' ? 'lbs' : 'kg'}
-                value={weightInput}
-                onChange={(e) => setWeightInput(e.target.value)}
-                className="w-20 h-8 text-sm px-2 rounded-md border border-input bg-background"
-              />
-              <Button
-                size="sm"
-                disabled={isLoggingWeight || !weightInput}
-                onClick={() => {
-                  const val = parseFloat(weightInput);
-                  if (isNaN(val) || val <= 0) return;
-                  startWeightTransition(async () => {
-                    const kg = userProfile?.displayWeightUnit === 'lbs' ? val * 0.453592 : val;
-                    await addBodyWeightEntry(kg);
-                    setWeightInput('');
-                    toast({ title: 'Weight logged!' });
-                  });
-                }}
-              >
-                <Plus className="mr-1 h-4 w-4" />
-                Log
-              </Button>
-            </div>
-          </div>
-          <CardDescription>Track your weight over time.</CardDescription>
-        </CardHeader>
-        <CardContent>
-          {bodyWeightEntries.length > 1 ? (
-            <ResponsiveContainer width="100%" height={200}>
-              <LineChart data={bodyWeightEntries.map((e) => ({
-                date: format(new Date(e.date), 'MMM d'),
-                weight: userProfile?.displayWeightUnit === 'lbs'
-                  ? parseFloat((e.weight * 2.20462).toFixed(1))
-                  : parseFloat(e.weight.toFixed(1)),
-              }))}>
-                <XAxis dataKey="date" fontSize={12} tickLine={false} axisLine={false} stroke="#888888" />
-                <YAxis fontSize={12} tickLine={false} axisLine={false} stroke="#888888" domain={['auto', 'auto']} />
-                <Tooltip formatter={(v) => [`${v} ${userProfile?.displayWeightUnit || 'kg'}`, 'Weight']} />
-                <Line type="monotone" dataKey="weight" stroke="hsl(var(--primary))" strokeWidth={2} dot={{ r: 3 }} />
-              </LineChart>
-            </ResponsiveContainer>
-          ) : bodyWeightEntries.length === 1 ? (
-            <p className="text-sm text-muted-foreground text-center py-4">Log at least 2 entries to see your trend.</p>
-          ) : (
-            <p className="text-sm text-muted-foreground text-center py-4">No entries yet. Log your first weight above.</p>
-          )}
-          {bodyWeightEntries.length > 0 && (
-            <div className="mt-4 space-y-1 max-h-40 overflow-y-auto">
-              {[...bodyWeightEntries].reverse().map((e) => {
-                const display = userProfile?.displayWeightUnit === 'lbs'
-                  ? (e.weight * 2.20462).toFixed(1)
-                  : e.weight.toFixed(1);
-                return (
-                  <div key={e.id} className="flex justify-between items-center text-sm px-2 py-1 rounded hover:bg-muted/50 group">
-                    <span className="text-muted-foreground">{new Date(e.date).toLocaleDateString()}</span>
-                    <div className="flex items-center gap-3">
-                      <span className="font-medium">{display} {userProfile?.displayWeightUnit || 'kg'}</span>
-                      <Button variant="ghost" size="icon" className="h-6 w-6 opacity-0 group-hover:opacity-100" onClick={() => deleteBodyWeightEntry(e.id)}>
-                        <Trash2 className="h-3 w-3 text-destructive" />
-                      </Button>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          )}
-        </CardContent>
-      </Card>
+          <Card>
+            <CardHeader>
+              <div className="flex justify-between items-center">
+                <CardTitle className="flex items-center">
+                  <Scale className="mr-2" />
+                  Body Weight
+                </CardTitle>
+                <div className="flex items-center gap-2">
+                  <input
+                    type="number"
+                    step="0.1"
+                    placeholder={userProfile?.displayWeightUnit === 'lbs' ? 'lbs' : 'kg'}
+                    value={weightInput}
+                    onChange={(e) => setWeightInput(e.target.value)}
+                    className="w-20 h-8 text-sm px-2 rounded-md border border-input bg-background"
+                  />
+                  <Button
+                    size="sm"
+                    disabled={isLoggingWeight || !weightInput}
+                    onClick={() => {
+                      const val = parseFloat(weightInput);
+                      if (isNaN(val) || val <= 0) return;
+                      startWeightTransition(async () => {
+                        const kg = userProfile?.displayWeightUnit === 'lbs' ? val * 0.453592 : val;
+                        await addBodyWeightEntry(kg);
+                        setWeightInput('');
+                        toast({ title: 'Weight logged!' });
+                      });
+                    }}
+                  >
+                    <Plus className="mr-1 h-4 w-4" />
+                    Log
+                  </Button>
+                </div>
+              </div>
+              <CardDescription>Track your weight over time.</CardDescription>
+            </CardHeader>
+            <CardContent>
+              {bodyWeightEntries.length > 1 ? (
+                <ResponsiveContainer width="100%" height={200}>
+                  <LineChart data={bodyWeightEntries.map((e) => ({
+                    date: format(new Date(e.date), 'MMM d'),
+                    weight: userProfile?.displayWeightUnit === 'lbs'
+                      ? parseFloat((e.weight * 2.20462).toFixed(1))
+                      : parseFloat(e.weight.toFixed(1)),
+                  }))}>
+                    <XAxis dataKey="date" fontSize={12} tickLine={false} axisLine={false} stroke="#888888" />
+                    <YAxis fontSize={12} tickLine={false} axisLine={false} stroke="#888888" domain={['auto', 'auto']} />
+                    <Tooltip formatter={(v) => [`${v} ${userProfile?.displayWeightUnit || 'kg'}`, 'Weight']} />
+                    <Line type="monotone" dataKey="weight" stroke="hsl(var(--primary))" strokeWidth={2} dot={{ r: 3 }} />
+                  </LineChart>
+                </ResponsiveContainer>
+              ) : bodyWeightEntries.length === 1 ? (
+                <p className="text-sm text-muted-foreground text-center py-4">Log at least 2 entries to see your trend.</p>
+              ) : (
+                <p className="text-sm text-muted-foreground text-center py-4">No entries yet. Log your first weight above.</p>
+              )}
+              {bodyWeightEntries.length > 0 && (
+                <div className="mt-4 space-y-1 max-h-40 overflow-y-auto">
+                  {[...bodyWeightEntries].reverse().map((e) => {
+                    const display = userProfile?.displayWeightUnit === 'lbs'
+                      ? (e.weight * 2.20462).toFixed(1)
+                      : e.weight.toFixed(1);
+                    return (
+                      <div key={e.id} className="flex justify-between items-center text-sm px-2 py-1 rounded hover:bg-muted/50 group">
+                        <span className="text-muted-foreground">{new Date(e.date).toLocaleDateString()}</span>
+                        <div className="flex items-center gap-3">
+                          <span className="font-medium">{display} {userProfile?.displayWeightUnit || 'kg'}</span>
+                          <ConfirmDeleteButton item="this weight entry" onConfirm={() => deleteBodyWeightEntry(e.id)} />
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </CardContent>
+          </Card>
+        </TabsContent>
 
-      <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center">
-            <History className="mr-2" />
-            Workout History
-          </CardTitle>
-          <CardDescription>Review your past workout sessions.</CardDescription>
-        </CardHeader>
-        <CardContent>
-          {sortedWorkouts.length > 0 ? (
-            <Accordion type="single" collapsible className="w-full space-y-2">
-              {sortedWorkouts.map((workout) => (
-                <AccordionItem
-                  value={workout.id!}
-                  key={workout.id!}
-                  className="border rounded-lg bg-background"
-                >
-                  <AccordionPrimitive.Header className="flex items-center w-full">
-                    <AccordionTrigger className="w-full text-base hover:no-underline px-4 py-3 text-left hover:bg-muted/50 rounded-t-lg data-[state=open]:rounded-b-none">
-                      <div className="flex-1 text-left">
-                        <span className="font-semibold">{workout.day}</span>
-                        <p className="text-sm text-muted-foreground font-normal">
-                          {new Date(workout.date).toLocaleDateString('en-US', {
-                            year: 'numeric',
-                            month: 'long',
-                            day: 'numeric',
-                          })}
+        <TabsContent value="records" className="mt-4">
+          <Card>
+            <CardHeader>
+              <div className="flex justify-between items-center">
+                <CardTitle className="flex items-center">
+                  <Award className="mr-2" />
+                  Personal Records
+                </CardTitle>
+                <Button size="sm" onClick={() => setIsAddPrDialogOpen(true)}>
+                  <Plus className="mr-2 h-4 w-4" /> Add
+                </Button>
+              </div>
+              <CardDescription>Added when you beat your best in a workout. You can also add your own.</CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-2">
+              {personalRecords.length > 0 ? (
+                personalRecords.map((pr) => {
+                  return (
+                    <div
+                      key={pr.id}
+                      className="flex justify-between items-center text-sm p-2 rounded-lg bg-muted/50 group cursor-pointer hover:bg-muted"
+                      onClick={() => setSelectedExercise(pr.exerciseName)}
+                    >
+                      <div>
+                        <span className="font-medium">{pr.exerciseName}</span>
+                        <p className="text-xs text-muted-foreground">
+                          {new Date(pr.date).toLocaleDateString()}
                         </p>
                       </div>
-                    </AccordionTrigger>
-                    <div
-                      onClick={(e) => e.stopPropagation()}
-                      className="flex items-center pr-4"
+                      <div className="flex items-center gap-4">
+                        <span className="text-muted-foreground">
+                          {formatRecord(pr, userProfile?.displayWeightUnit)}
+                        </span>
+                        <ConfirmDeleteButton item="this record" onConfirm={() => deletePersonalRecord(pr.id)} />
+                      </div>
+                    </div>
+                  );
+                })
+              ) : (
+                <p className="text-sm text-muted-foreground text-center py-8">
+                  No personal records yet. Beat a past workout, or add one yourself!
+                </p>
+              )}
+            </CardContent>
+          </Card>
+        </TabsContent>
+
+        <TabsContent value="history" className="mt-4">
+          <Card>
+            <CardHeader>
+              <CardTitle className="flex items-center">
+                <History className="mr-2" />
+                Workout History
+              </CardTitle>
+              <CardDescription>Review your past workout sessions.</CardDescription>
+            </CardHeader>
+            <CardContent>
+              {sortedWorkouts.length > 0 ? (
+                <Accordion type="single" collapsible className="w-full space-y-2">
+                  {sortedWorkouts.map((workout) => (
+                    <AccordionItem
+                      value={workout.id!}
+                      key={workout.id!}
+                      className="border rounded-lg bg-background"
                     >
-                      <AlertDialog>
-                        <AlertDialogTrigger asChild>
-                          <div
-                            className={cn(
-                              buttonVariants({
-                                variant: 'ghost',
-                                size: 'icon',
-                              }),
-                              'h-8 w-8 text-muted-foreground hover:text-destructive shrink-0'
-                            )}
-                          >
-                            <Trash2 className="h-4 w-4" />
-                            <span className="sr-only">Delete Workout</span>
+                      <AccordionPrimitive.Header className="flex items-center w-full">
+                        <AccordionTrigger className="w-full text-base hover:no-underline px-4 py-3 text-left hover:bg-muted/50 rounded-t-lg data-[state=open]:rounded-b-none">
+                          <div className="flex-1 text-left">
+                            <span className="font-semibold">{workout.day}</span>
+                            <p className="text-sm text-muted-foreground font-normal">
+                              {new Date(workout.date).toLocaleDateString('en-US', {
+                                year: 'numeric',
+                                month: 'long',
+                                day: 'numeric',
+                              })}
+                            </p>
                           </div>
-                        </AlertDialogTrigger>
-                        <AlertDialogContent>
-                          <AlertDialogHeader>
-                            <AlertDialogTitle>
-                              Are you absolutely sure?
-                            </AlertDialogTitle>
-                            <AlertDialogDescription>
-                              This will permanently delete this workout
-                              session from your history. This action cannot be
-                              undone.
-                            </AlertDialogDescription>
-                          </AlertDialogHeader>
-                          <AlertDialogFooter>
-                            <AlertDialogCancel>Cancel</AlertDialogCancel>
-                            <AlertDialogAction
-                              onClick={() => handleDeleteWorkout(workout.id!)}
-                              disabled={isDeleting}
-                              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
-                            >
-                              {isDeleting
-                                ? 'Deleting...'
-                                : 'Yes, delete it'}
-                            </AlertDialogAction>
-                          </AlertDialogFooter>
-                        </AlertDialogContent>
-                      </AlertDialog>
-                    </div>
-                  </AccordionPrimitive.Header>
-
-                  <AccordionContent className="pb-4 px-4">
-                    <div className="space-y-4">
-                      {workout.exercises.map((exercise, exIndex) => (
-                        <div key={exIndex} className="pt-2">
-                          <h4 className="font-semibold text-card-foreground">
-                            {exercise.exerciseName}
-                          </h4>
-                          {exercise.sets.some((s) => s.completed) ? (
-                            <ul className="mt-2 space-y-1 text-sm text-muted-foreground">
-                              {exercise.sets
-                                .filter((s) => s.completed)
-                                .map((set, setIndex) => {
-                                  const weightValue = set.weight;
-                                  const displayUnit =
-                                    userProfile?.displayWeightUnit || 'kg';
-                                  let weightDisplay: string;
-
-                                  if (typeof weightValue === 'number') {
-                                    if (weightValue === 0) {
-                                      weightDisplay = 'Bodyweight';
-                                    } else {
-                                      const displayWeightNum =
-                                        displayUnit === 'lbs'
-                                          ? (weightValue * 2.20462).toFixed(1)
-                                          : weightValue.toFixed(1);
-                                      weightDisplay = `${displayWeightNum} ${displayUnit}`;
-                                    }
-                                  } else if (
-                                    typeof weightValue === 'string'
-                                  ) {
-                                    weightDisplay = weightValue;
-                                  } else {
-                                    weightDisplay = 'Bodyweight';
-                                  }
-
-                                  return (
-                                    <li
-                                      key={setIndex}
-                                      className="flex justify-between items-center rounded-md p-2 bg-muted/50"
-                                    >
-                                      <span>
-                                        Set {setIndex + 1}:{' '}
-                                        <span className="font-medium text-foreground">
-                                          {set.reps} reps
-                                        </span>
-                                      </span>
-                                      <span className="font-medium text-foreground">
-                                        {weightDisplay}
-                                      </span>
-                                    </li>
-                                  );
-                                })}
-                            </ul>
-                          ) : (
-                            <p className="text-sm text-muted-foreground mt-2">
-                              No sets completed for this exercise.
-                            </p>
-                          )}
-                          {exercise.notes && (
-                            <p className="mt-2 text-xs italic text-muted-foreground">
-                              Notes: {exercise.notes}
-                            </p>
-                          )}
+                        </AccordionTrigger>
+                        <div
+                          onClick={(e) => e.stopPropagation()}
+                          className="flex items-center pr-4"
+                        >
+                          <AlertDialog>
+                            <AlertDialogTrigger asChild>
+                              <div
+                                className={cn(
+                                  buttonVariants({
+                                    variant: 'ghost',
+                                    size: 'icon',
+                                  }),
+                                  'h-8 w-8 text-muted-foreground hover:text-destructive shrink-0'
+                                )}
+                              >
+                                <Trash2 className="h-4 w-4" />
+                                <span className="sr-only">Delete Workout</span>
+                              </div>
+                            </AlertDialogTrigger>
+                            <AlertDialogContent>
+                              <AlertDialogHeader>
+                                <AlertDialogTitle>
+                                  Are you absolutely sure?
+                                </AlertDialogTitle>
+                                <AlertDialogDescription>
+                                  This will permanently delete this workout
+                                  session from your history. This action cannot be
+                                  undone.
+                                </AlertDialogDescription>
+                              </AlertDialogHeader>
+                              <AlertDialogFooter>
+                                <AlertDialogCancel>Cancel</AlertDialogCancel>
+                                <AlertDialogAction
+                                  onClick={() => handleDeleteWorkout(workout.id!)}
+                                  disabled={isDeleting}
+                                  className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+                                >
+                                  {isDeleting
+                                    ? 'Deleting...'
+                                    : 'Yes, delete it'}
+                                </AlertDialogAction>
+                              </AlertDialogFooter>
+                            </AlertDialogContent>
+                          </AlertDialog>
                         </div>
-                      ))}
-                    </div>
-                  </AccordionContent>
-                </AccordionItem>
-              ))}
-            </Accordion>
-          ) : (
-            <p className="text-sm text-muted-foreground text-center py-8">
-              Your completed workouts will appear here.
-            </p>
-          )}
-        </CardContent>
-      </Card>
+                      </AccordionPrimitive.Header>
+
+                      <AccordionContent className="pb-4 px-4">
+                        <div className="space-y-4">
+                          {workout.exercises.map((exercise, exIndex) => (
+                            <div key={exIndex} className="pt-2">
+                              <h4 className="font-semibold text-card-foreground">
+                                {exercise.exerciseName}
+                              </h4>
+                              {exercise.sets.some((s) => s.completed) ? (
+                                <ul className="mt-2 space-y-1 text-sm text-muted-foreground">
+                                  {exercise.sets
+                                    .filter((s) => s.completed)
+                                    .map((set, setIndex) => {
+                                      const weightValue = set.weight;
+                                      const displayUnit =
+                                        userProfile?.displayWeightUnit || 'kg';
+                                      let weightDisplay: string;
+
+                                      if (typeof weightValue === 'number') {
+                                        if (weightValue === 0) {
+                                          weightDisplay = 'Bodyweight';
+                                        } else {
+                                          const displayWeightNum =
+                                            displayUnit === 'lbs'
+                                              ? (weightValue * 2.20462).toFixed(1)
+                                              : weightValue.toFixed(1);
+                                          weightDisplay = `${displayWeightNum} ${displayUnit}`;
+                                        }
+                                      } else if (
+                                        typeof weightValue === 'string'
+                                      ) {
+                                        weightDisplay = weightValue;
+                                      } else {
+                                        weightDisplay = 'Bodyweight';
+                                      }
+
+                                      return (
+                                        <li
+                                          key={setIndex}
+                                          className="flex justify-between items-center rounded-md p-2 bg-muted/50"
+                                        >
+                                          <span>
+                                            Set {setIndex + 1}:{' '}
+                                            <span className="font-medium text-foreground">
+                                              {set.reps} reps
+                                            </span>
+                                          </span>
+                                          <span className="font-medium text-foreground">
+                                            {weightDisplay}
+                                          </span>
+                                        </li>
+                                      );
+                                    })}
+                                </ul>
+                              ) : (
+                                <p className="text-sm text-muted-foreground mt-2">
+                                  No sets completed for this exercise.
+                                </p>
+                              )}
+                              {exercise.notes && (
+                                <p className="mt-2 text-xs italic text-muted-foreground">
+                                  Notes: {exercise.notes}
+                                </p>
+                              )}
+                            </div>
+                          ))}
+                        </div>
+                      </AccordionContent>
+                    </AccordionItem>
+                  ))}
+                </Accordion>
+              ) : (
+                <p className="text-sm text-muted-foreground text-center py-8">
+                  Your completed workouts will appear here.
+                </p>
+              )}
+            </CardContent>
+          </Card>
+        </TabsContent>
+      </Tabs>
 
       <AlertDialog
         open={!!adjustment}
