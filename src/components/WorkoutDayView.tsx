@@ -47,6 +47,7 @@ import {
   getExerciseExplanationAction,
   suggestAlternativeExerciseAction,
 } from '@/app/actions';
+import { getIdToken } from '@/firebase/id-token';
 import {
   Dialog,
   DialogContent,
@@ -572,7 +573,7 @@ export default function WorkoutDayView({ day }: { day: string }) {
     setIsExplanationOpen(true);
     setExplanation(null);
     startExplanationTransition(async () => {
-      const result = await getExerciseExplanationAction(exerciseName);
+      const result = await getExerciseExplanationAction(await getIdToken(), exerciseName);
       if (result.success && result.data) {
         setExplanation(result.data);
       } else {
@@ -595,6 +596,7 @@ export default function WorkoutDayView({ day }: { day: string }) {
     setIsSwapDialogOpen(true);
     startSuggestionTransition(async () => {
       const result = await suggestAlternativeExerciseAction(
+        await getIdToken(),
         exercise.name,
         userProfile,
         dayPlan

@@ -6,6 +6,7 @@ import { generateWorkoutPlan } from '@/ai/flows/generate-personalized-workout-pl
 import { suggestAlternativeExercise } from '@/ai/flows/suggest-alternative-exercise';
 import { generateHiitWorkout } from '@/ai/flows/generate-hiit-workout';
 import { suggestHiitInterval } from '@/ai/flows/suggest-hiit-interval';
+import { checkAiAccess } from '@/lib/ai-access';
 import type {
   CompletedWorkout,
   HiitInterval,
@@ -15,7 +16,10 @@ import type {
   WorkoutPlan,
 } from '@/lib/types';
 
-export async function createWorkoutPlanAction(profile: UserProfile) {
+export async function createWorkoutPlanAction(idToken: string | undefined, profile: UserProfile) {
+  const refusal = await checkAiAccess(idToken);
+  if (refusal) return { success: false, error: refusal };
+
   try {
     const { displayWeightUnit, displayHeightUnit, ...apiProfile } = profile;
     const plan = await generateWorkoutPlan({
@@ -30,10 +34,14 @@ export async function createWorkoutPlanAction(profile: UserProfile) {
 }
 
 export async function adjustWorkoutPlanAction(
+  idToken: string | undefined,
   userProfile: UserProfile,
   currentPlan: WorkoutPlan,
   completedWorkouts: CompletedWorkout[]
 ) {
+  const refusal = await checkAiAccess(idToken);
+  if (refusal) return { success: false, error: refusal };
+
   try {
     const result = await adjustWorkoutPlanBasedOnProgress({
       userProfileJson: JSON.stringify(userProfile),
@@ -57,7 +65,10 @@ export async function adjustWorkoutPlanAction(
   }
 }
 
-export async function getExerciseExplanationAction(exerciseName: string) {
+export async function getExerciseExplanationAction(idToken: string | undefined, exerciseName: string) {
+  const refusal = await checkAiAccess(idToken);
+  if (refusal) return { success: false, error: refusal };
+
   try {
     const result = await getExerciseExplanation({ exerciseName });
     return { success: true, data: result.explanation };
@@ -72,10 +83,14 @@ export async function getExerciseExplanationAction(exerciseName: string) {
 }
 
 export async function createHiitWorkoutAction(
+  idToken: string | undefined,
   userProfile: UserProfile,
   targetDurationMinutes: number,
   additionalPreferences?: string
 ) {
+  const refusal = await checkAiAccess(idToken);
+  if (refusal) return { success: false, error: refusal };
+
   try {
     const workout = await generateHiitWorkout({
       fitnessGoals: userProfile.fitnessGoals,
@@ -94,11 +109,15 @@ export async function createHiitWorkoutAction(
 }
 
 export async function suggestHiitIntervalAction(
+  idToken: string | undefined,
   exerciseToReplace: string,
   userProfile: UserProfile,
   currentWorkout: Pick<HiitWorkout, 'name' | 'rounds' | 'intervals'>,
   additionalPreferences?: string
 ) {
+  const refusal = await checkAiAccess(idToken);
+  if (refusal) return { success: false, error: refusal };
+
   try {
     const result = await suggestHiitInterval({
       exerciseToReplace,
@@ -121,10 +140,14 @@ export async function suggestHiitIntervalAction(
 }
 
 export async function suggestAlternativeExerciseAction(
+  idToken: string | undefined,
   exerciseToReplace: string,
   userProfile: UserProfile,
   currentWorkout: WorkoutDayPlan
 ) {
+  const refusal = await checkAiAccess(idToken);
+  if (refusal) return { success: false, error: refusal };
+
   try {
     const result = await suggestAlternativeExercise({
       exerciseToReplace,
