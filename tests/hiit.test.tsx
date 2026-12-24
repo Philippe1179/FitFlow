@@ -8,21 +8,20 @@ vi.mock('@/app/actions', () => ({}));
 vi.mock('@/firebase', () => ({ initializeFirebase: () => ({}), useAuth: () => null, useFirebase: () => ({}) }));
 
 const addCardioLogEntry = vi.fn();
-const openSession = () => {
+const timedWorkout = {
+  id: 'h',
+  name: 'Burner',
+  rounds: 2,
+  restBetweenRoundsSeconds: 30,
+  source: 'manual',
+  intervals: [
+    { name: 'Jacks', workSeconds: 40, restSeconds: 20 },
+    { name: 'Squats', workSeconds: 40, restSeconds: 20 },
+  ],
+};
+const openSession = (workout: object = timedWorkout) => {
   const context = {
-    hiitWorkouts: [
-      {
-        id: 'h',
-        name: 'Burner',
-        rounds: 2,
-        restBetweenRoundsSeconds: 30,
-        source: 'manual',
-        intervals: [
-          { name: 'Jacks', workSeconds: 40, restSeconds: 20 },
-          { name: 'Squats', workSeconds: 40, restSeconds: 20 },
-        ],
-      },
-    ],
+    hiitWorkouts: [workout],
     addCardioLogEntry,
   } as unknown as ComponentProps<typeof AppContext.Provider>['value'];
   return render(
@@ -77,4 +76,63 @@ it('offers to continue after the app was closed', async () => {
   await click(/Continue Session/);
   expect(screen.getByText('Squats')).toBeTruthy();
   expect(screen.getByText('0:40')).toBeTruthy();
+});
+
+const repWorkout = {
+  id: 'h',
+  name: 'Mixed',
+  rounds: 2,
+  restBetweenRoundsSeconds: 60,
+  source: 'manual',
+  intervals: [
+    { name: 'Squats', workSeconds: 30, reps: 15, restSeconds: 0 },
+    { name: 'Push-ups', workSeconds: 30, reps: 10, restSeconds: 20 },
+    { name: 'Plank', workSeconds: 30, restSeconds: 0 },
+  ],
+};
+
+it('waits for a tap on reps, then runs the rest by itself', async () => {
+  openSession(repWorkout);
+  await click('Start Session');
+  await wait(300);
+  expect(screen.getByText('Squats')).toBeTruthy();
+  expect(screen.getByText('15')).toBeTruthy();
+  await click('Done');
+  expect(screen.getByText('Push-ups')).toBeTruthy();
+  await wait(120);
+  await click('Done');
+  expect(screen.getByText('0:20')).toBeTruthy();
+  await wait(21);
+  expect(screen.getByText('Plank')).toBeTruthy();
+  await wait(30);
+  expect(screen.getByText('Round 1 of 2 · Round Break')).toBeTruthy();
+  await wait(600); // a long time away still stops at the next exercise
+  expect(screen.getByText('Round 2 of 2 · Work')).toBeTruthy();
+  expect(screen.getByText('Squats')).toBeTruthy();
+  await click('Done');
+  await click('Done');
+  await wait(51);
+  expect(screen.getByText('Session Complete!')).toBeTruthy();
+  expect(addCardioLogEntry).toHaveBeenCalledTimes(1);
+});
+
+it('stays on the same reps after deciding not to finish early', async () => {
+  openSession(repWorkout);
+  await click('Start Session');
+  await click('Done');
+  await wait(200);
+  await click('Finish Early');
+  await click('Keep Going');
+  await wait(5);
+  expect(screen.getByText('Push-ups')).toBeTruthy();
+  await click('Go back to the previous interval');
+  expect(screen.getByText('Squats')).toBeTruthy();
+});
+
+it('finishes on Done when the last exercise uses reps', async () => {
+  openSession({ ...repWorkout, rounds: 1, intervals: repWorkout.intervals.slice(0, 1) });
+  await click('Start Session');
+  await click('Done');
+  expect(screen.getByText('Session Complete!')).toBeTruthy();
+  expect(addCardioLogEntry).toHaveBeenCalledTimes(1);
 });
