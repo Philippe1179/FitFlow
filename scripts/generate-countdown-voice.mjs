@@ -4,9 +4,10 @@
  *
  * Run once:  npm run gen:countdown-voice
  *
- * HiitSessionView picks these up automatically when they exist (see
- * src/hooks/use-countdown-voice.ts) and falls back to the browser's built-in
- * speech voice when they don't — so this step is optional.
+ * Optional: clips are already committed, made with the open Kokoro-82M model
+ * (Apache 2.0, voice "af_heart"). Running this replaces them with a Gemini voice.
+ * HiitSessionView loads whatever is there (see src/hooks/use-countdown-voice.ts)
+ * and falls back to the browser's built-in speech voice if clips are missing.
  */
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
