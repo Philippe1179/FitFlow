@@ -43,6 +43,10 @@ An AI-powered fitness web app that generates personalized workout plans, tracks 
 
 4. Open [http://localhost:3000](http://localhost:3000)
 
+## Tests
+
+Run `npm test` for the tests in `tests/`, and `npm run typecheck` for type errors. `npm run build` does both, so a failure in either stops a deploy and the live app stays on its last good version.
+
 ## AI Development
 
 To run the Genkit AI dev server alongside the app:
