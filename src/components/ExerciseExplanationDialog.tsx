@@ -13,6 +13,7 @@ import {
 import { Button } from './ui/button';
 import { Skeleton } from './ui/skeleton';
 import { getExerciseExplanationAction } from '@/app/actions';
+import { getIdToken } from '@/firebase/id-token';
 import { useToast } from '@/hooks/use-toast';
 
 interface ExerciseExplanationDialogProps {
@@ -32,7 +33,7 @@ export function ExerciseExplanationDialog({
     if (!exerciseName) return;
     setExplanation(null);
     startTransition(async () => {
-      const result = await getExerciseExplanationAction(exerciseName);
+      const result = await getExerciseExplanationAction(await getIdToken(), exerciseName);
       if (result.success && result.data) {
         setExplanation(result.data);
       } else {

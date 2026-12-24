@@ -24,6 +24,7 @@ import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { createWorkoutPlanAction } from '@/app/actions';
+import { getIdToken } from '@/firebase/id-token';
 import { useContext, useTransition } from 'react';
 import { AppContext } from '@/contexts/AppContext';
 import { useRouter } from 'next/navigation';
@@ -211,7 +212,7 @@ export default function OnboardingForm() {
       // Always save the profile first
       setUserProfile(profileData);
 
-      const result = await createWorkoutPlanAction(profileData);
+      const result = await createWorkoutPlanAction(await getIdToken(), profileData);
       if (result.success && result.data) {
         await addNewPlan(
           result.data,

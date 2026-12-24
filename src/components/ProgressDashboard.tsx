@@ -9,6 +9,7 @@ import { Button, buttonVariants } from './ui/button';
 import { Wand2, Award, Repeat, Zap, CalendarDays, Plus, Trash2, History, Scale, Footprints, Flame } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 import { adjustWorkoutPlanAction } from '@/app/actions';
+import { getIdToken } from '@/firebase/id-token';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -132,6 +133,7 @@ export default function ProgressDashboard() {
     }
     startAdjustTransition(async () => {
       const result = await adjustWorkoutPlanAction(
+        await getIdToken(),
         userProfile,
         activePlan,
         completedWorkouts

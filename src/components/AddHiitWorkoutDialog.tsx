@@ -16,6 +16,7 @@ import { Plus, Trash2, RefreshCw, Loader2, Info } from 'lucide-react';
 import type { HiitWorkout, HiitInterval, UserProfile } from '@/lib/types';
 import { useToast } from '@/hooks/use-toast';
 import { suggestHiitIntervalAction } from '@/app/actions';
+import { getIdToken } from '@/firebase/id-token';
 import { ExerciseExplanationDialog } from './ExerciseExplanationDialog';
 
 interface AddHiitWorkoutDialogProps {
@@ -128,6 +129,7 @@ export function AddHiitWorkoutDialog({
     setRerollingIndex(index);
     try {
       const result = await suggestHiitIntervalAction(
+        await getIdToken(),
         target.name,
         userProfile,
         { name: name || 'HIIT Workout', rounds: parseInt(rounds, 10) || 1, intervals },

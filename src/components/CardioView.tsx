@@ -38,6 +38,7 @@ import {
 } from './ui/alert-dialog';
 import { useToast } from '@/hooks/use-toast';
 import { createHiitWorkoutAction } from '@/app/actions';
+import { getIdToken } from '@/firebase/id-token';
 import type { HiitWorkout } from '@/lib/types';
 import { getTodayCardioStats } from '@/lib/utils';
 
@@ -111,6 +112,7 @@ export default function CardioView() {
     const duration = parseInt(durationInput, 10) || 15;
     startGenerating(async () => {
       const result = await createHiitWorkoutAction(
+        await getIdToken(),
         userProfile,
         duration,
         generatePreferences || undefined

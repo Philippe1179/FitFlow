@@ -1,8 +1,8 @@
 import 'server-only';
 import { createECDH, createHmac, timingSafeEqual } from 'node:crypto';
-import { createRemoteJWKSet, jwtVerify } from 'jose';
 import { z } from 'zod';
 import { firebaseConfig } from '@/firebase/config';
+import { getAccessToken, verifyIdToken } from '@/lib/server-auth';
 
 /**
  * Phones suspend a web app soon after the user leaves it, so the app can't
@@ -58,24 +58,10 @@ export const alertSchema = z.object({
 });
 export type TimerAlert = z.infer<typeof alertSchema>;
 
-const jwks = createRemoteJWKSet(
-  new URL('https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com')
-);
-
 /** Returns the signed-in user's id, or null if the request has no valid Firebase ID token. */
 export const getUserId = async (request: Request) => {
   const token = request.headers.get('authorization')?.match(/^Bearer (.+)$/)?.[1];
-  if (!token) return null;
-  try {
-    const { payload } = await jwtVerify(token, jwks, {
-      algorithms: ['RS256'],
-      issuer: `https://securetoken.google.com/${PROJECT_ID}`,
-      audience: PROJECT_ID,
-    });
-    return payload.sub || null;
-  } catch {
-    return null;
-  }
+  return token ? verifyIdToken(token) : null;
 };
 
 const sign = (body: string) =>
@@ -86,16 +72,6 @@ export const isSignedByUs = (body: string, signature: string | null) => {
   const given = Buffer.from(signature ?? '', 'hex');
   const expected = sign(body);
   return given.length === expected.length && timingSafeEqual(given, expected);
-};
-
-/** Access token for the App Hosting service account, from the metadata server. */
-const getAccessToken = async () => {
-  const res = await fetch(
-    'http://metadata.google.internal/computeMetadata/v1/instance/service-accounts/default/token',
-    { headers: { 'Metadata-Flavor': 'Google' }, cache: 'no-store' }
-  );
-  if (!res.ok) throw new Error(`Metadata server returned ${res.status}`);
-  return (await res.json()).access_token as string;
 };
 
 export const createAlertTask = async (taskId: string, alert: TimerAlert) => {
