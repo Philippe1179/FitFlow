@@ -1,4 +1,4 @@
-import type { Metadata } from 'next';
+import type { Metadata, Viewport } from 'next';
 import './globals.css';
 import { AppProvider } from '@/contexts/AppContext';
 import AppLayout from '@/components/AppLayout';
@@ -12,6 +12,9 @@ export const metadata: Metadata = {
     'Create customized, tailored workout plans and track your progress.',
 };
 
+// Lets the bottom bars leave room for the iPhone home indicator.
+export const viewport: Viewport = { viewportFit: 'cover' };
+
 export default function RootLayout({
   children,
 }: Readonly<{
@@ -20,7 +23,6 @@ export default function RootLayout({
   return (
     <html lang="en" suppressHydrationWarning>
       <head>
-        <meta name="viewport" content="width=device-width, initial-scale=1" />
         <link rel="preconnect" href="https://fonts.googleapis.com" />
         <link
           rel="preconnect"

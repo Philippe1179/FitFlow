@@ -6,9 +6,7 @@ import {
   SidebarContent,
   SidebarMenu,
   SidebarMenuItem,
-  SidebarTrigger,
   SidebarInset,
-  useSidebar,
 } from '@/components/ui/sidebar';
 import {
   Dumbbell,
@@ -41,18 +39,12 @@ import {
   DropdownMenuSubContent,
   DropdownMenuPortal,
 } from '@/components/ui/dropdown-menu';
+import { MobileTabBar } from './MobileTabBar';
 import { useTheme } from './ThemeProvider';
 
 function NavItems() {
   const pathname = usePathname();
   const { user } = useUser();
-  const { isMobile, setOpenMobile } = useSidebar();
-
-  const handleNavClick = () => {
-    if (isMobile) {
-      setOpenMobile(false);
-    }
-  };
 
   const navItems = [
     { href: '/', label: 'Home', icon: Home, requiresAuth: true },
@@ -67,7 +59,7 @@ function NavItems() {
     <SidebarMenu>
       {navItems.map((item) =>
         (!item.requiresAuth || user) && (
-          <SidebarMenuItem key={item.href} onClick={handleNavClick}>
+          <SidebarMenuItem key={item.href}>
             <Button
               variant={pathname === item.href ? 'secondary' : 'ghost'}
               className="w-full justify-start"
@@ -119,9 +111,11 @@ export default function AppLayout({ children }: { children: ReactNode }) {
       </Sidebar>
       <SidebarInset>
         <header className="flex h-14 items-center gap-4 border-b bg-background px-4 lg:h-[60px] lg:px-6">
-          <SidebarTrigger className="md:hidden" />
           <div className="w-full flex-1">
-            {/* Can add search or other header items here */}
+            <Link href="/" className="inline-flex items-center gap-2 font-headline text-lg font-semibold md:hidden">
+              <Dumbbell className="h-5 w-5 text-primary" />
+              FitFlow
+            </Link>
           </div>
           <div className="flex items-center gap-4">
             {user ? (
@@ -148,6 +142,12 @@ export default function AppLayout({ children }: { children: ReactNode }) {
                     <Link href="/onboarding">
                       <User className="mr-2 h-4 w-4" />
                       <span>Profile</span>
+                    </Link>
+                  </DropdownMenuItem>
+                  <DropdownMenuItem asChild>
+                    <Link href="/plans">
+                      <Library className="mr-2 h-4 w-4" />
+                      <span>Manage Plans</span>
                     </Link>
                   </DropdownMenuItem>
                   <DropdownMenuItem asChild>
@@ -192,7 +192,9 @@ export default function AppLayout({ children }: { children: ReactNode }) {
             )}
           </div>
         </header>
-        <main className="flex-1 overflow-auto">{children}</main>
+        {/* clip, not auto: a scroll container here would break sticky bars inside pages */}
+        <main className="flex-1 overflow-x-clip">{children}</main>
+        <MobileTabBar />
       </SidebarInset>
     </SidebarProvider>
   );

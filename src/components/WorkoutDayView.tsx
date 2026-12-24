@@ -14,6 +14,8 @@ import {
   Bike,
   Bell,
   Check,
+  CheckCircle2,
+  ChevronDown,
   Flame,
   Dumbbell,
   Wind,
@@ -60,9 +62,20 @@ import {
   DialogFooter,
   DialogClose,
 } from './ui/dialog';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from './ui/alert-dialog';
 import { Skeleton } from './ui/skeleton';
 import { ProgressRing } from './ProgressRing';
 import { CelebrationCheck } from './CelebrationCheck';
+import { cn } from '@/lib/utils';
 
 type ExerciseState = {
   [key: string]: {
@@ -89,6 +102,11 @@ export default function WorkoutDayView({ day }: { day: string }) {
   );
 
   const [exerciseState, setExerciseState] = useState<ExerciseState>({});
+  // Finished exercises fold to one line unless the user opens them again.
+  const [reopened, setReopened] = useState<{ [key: string]: boolean }>({});
+  const [openNotes, setOpenNotes] = useState<{ [key: string]: boolean }>({});
+  const [isConfirmingFinish, setIsConfirmingFinish] = useState(false);
+  const exerciseCardRefs = useRef<{ [key: string]: HTMLDivElement | null }>({});
   const [restTimers, setRestTimers] = useState<{ [key: string]: number }>({});
 
   // Timer state
@@ -464,8 +482,19 @@ export default function WorkoutDayView({ day }: { day: string }) {
     }));
   };
 
+  const isExerciseDone = (exName: string) =>
+    !!exerciseState[exName]?.sets.length && exerciseState[exName].sets.every((set) => set.completed);
+
+  /** Folds the exercise once it's done. Its card can start above the screen, so bring it back into view. */
+  const foldWhenDone = (exName: string) => {
+    setReopened((prev) => ({ ...prev, [exName]: false }));
+    setOpenNotes((prev) => ({ ...prev, [exName]: false }));
+    requestAnimationFrame(() => exerciseCardRefs.current[exName]?.scrollIntoView({ block: 'nearest' }));
+  };
+
   const handleSetChecked = (exName: string, setIndex: number, checked: boolean) => {
     handleSetChange(exName, setIndex, 'completed', checked);
+    if (checked && exerciseState[exName].sets.every((set, i) => set.completed || i === setIndex)) foldWhenDone(exName);
     if (!checked || isTimerRunning || !getAutoStartRest()) return;
     // Nothing to rest for after the last set of the workout.
     const hasSetsLeft = Object.entries(exerciseState).some(([name, { sets }]) =>
@@ -509,6 +538,7 @@ export default function WorkoutDayView({ day }: { day: string }) {
           })),
         },
       }));
+      foldWhenDone(exName);
     }
   };
 
@@ -783,6 +813,13 @@ export default function WorkoutDayView({ day }: { day: string }) {
     );
   }
 
+  const doneCount = dayPlan.exercises.filter((ex) => isExerciseDone(ex.name)).length;
+  const handleFinishClick = () => {
+    const hasStarted = Object.values(exerciseState).some(({ sets }) => sets.some((set) => set.completed));
+    if (hasStarted && doneCount < dayPlan.exercises.length) setIsConfirmingFinish(true);
+    else handleFinishWorkout();
+  };
+
   const stickyTimerLabel = (() => {
     if (!activeTimerKey) return null;
     const lastDash = activeTimerKey.lastIndexOf('-');
@@ -804,10 +841,6 @@ export default function WorkoutDayView({ day }: { day: string }) {
             Workout: <span className="text-primary">{dayPlan.day}</span>
           </h1>
         </div>
-        <Button onClick={handleFinishWorkout} className="hidden sm:flex">
-          <Check className="mr-2 h-4 w-4" />
-          Finish & Log Workout
-        </Button>
       </div>
 
       <InstallForAlertsHint />
@@ -846,191 +879,279 @@ export default function WorkoutDayView({ day }: { day: string }) {
       </div>
 
       <div className="space-y-4">
-        {dayPlan.exercises.map((ex, exIndex) => (
-          <Card key={ex.name} className="overflow-hidden">
-            <CardHeader>
-              <div className="flex justify-between items-start">
-                <div>
-                  <CardTitle className="text-xl">{ex.name}</CardTitle>
-                  <CardDescription>
-                    Target: {ex.sets} sets of {ex.reps} reps
-                    <br />
-                    Suggestion: {ex.weightOrOption}
-                  </CardDescription>
-                </div>
-                <div className="flex -my-2 -mr-2">
-                  <NumberPickerDialog
-                    title="Set Rest Time (seconds)"
-                    initialValue={restTimers[ex.name] || 60}
-                    onSave={(value) =>
-                      setRestTimers((prev) => ({ ...prev, [ex.name]: value }))
-                    }
-                    incrementSteps={[15, 30, 60]}
-                    trigger={
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        title={`Set Rest Time: ${restTimers[ex.name] || 60}s`}
-                      >
-                        <Timer className="h-5 w-5 text-muted-foreground" />
-                      </Button>
-                    }
-                  />
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    onClick={() => handleSwapExercise(ex)}
-                    disabled={isSuggestionLoading}
-                    title="Swap Exercise"
-                  >
-                    <Replace className="h-5 w-5 text-muted-foreground" />
-                    <span className="sr-only">Swap exercise for {ex.name}</span>
-                  </Button>
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    onClick={() => handleGetExplanation(ex.name)}
-                    title="Get Explanation"
-                  >
-                    <Info className="h-5 w-5 text-muted-foreground" />
-                    <span className="sr-only">
-                      Get explanation for {ex.name}
-                    </span>
-                  </Button>
-                </div>
-              </div>
-            </CardHeader>
-            <CardContent className="space-y-4 pt-0">
-              <div className="grid grid-cols-[auto,1fr,1fr] sm:grid-cols-[auto,1fr,1fr,auto] items-center gap-2 sm:gap-4 text-sm text-center font-semibold text-muted-foreground">
-                <Checkbox
-                  checked={
-                    exerciseState[ex.name]?.sets.every((s) => s.completed)
-                      ? true
-                      : exerciseState[ex.name]?.sets.some((s) => s.completed)
-                      ? 'indeterminate'
-                      : false
+        {dayPlan.exercises.map((ex) => {
+          const isDone = isExerciseDone(ex.name);
+          const sets = exerciseState[ex.name]?.sets ?? [];
+          const lastDoneSet = sets.findLastIndex((set) => set.completed);
+          const notes = exerciseState[ex.name]?.notes;
+          return (
+            <Card
+              key={ex.name}
+              ref={(card) => {
+                exerciseCardRefs.current[ex.name] = card;
+              }}
+              className="scroll-mt-4 scroll-mb-24 overflow-hidden"
+            >
+              {isDone && (
+                <button
+                  type="button"
+                  aria-expanded={!!reopened[ex.name]}
+                  onClick={() =>
+                    setReopened((prev) => ({
+                      ...prev,
+                      [ex.name]: !prev[ex.name],
+                    }))
                   }
-                  onCheckedChange={() => handleToggleAllSets(ex.name)}
-                  className="h-5 w-5"
-                  aria-label="Mark all sets done"
-                  title="Mark all sets done"
-                />
-                <div>Reps</div>
-                <div>Weight ({userProfile?.displayWeightUnit || 'kg'})</div>
-                <div className="hidden sm:block" />
-              </div>
-              {exerciseState[ex.name]?.sets.map((set, setIndex) => (
-                <div key={setIndex} className="space-y-2">
-                  <div className="grid grid-cols-[auto,1fr,1fr] sm:grid-cols-[auto,1fr,1fr,auto] items-center gap-2 sm:gap-4">
-                    <div className="flex items-center gap-1 sm:gap-2">
-                      <Checkbox
-                        id={`${ex.name}-set-${setIndex}`}
-                        checked={set.completed}
-                        onCheckedChange={(checked) =>
-                          handleSetChecked(ex.name, setIndex, !!checked)
-                        }
-                        className="h-5 w-5"
-                      />
-                      <label
-                        htmlFor={`${ex.name}-set-${setIndex}`}
-                        className="font-semibold text-sm"
-                      >
-                        <span className="sm:hidden">{setIndex + 1}</span>
-                        <span className="hidden sm:inline">Set {setIndex + 1}</span>
-                      </label>
-                      {setIndex > 0 ? (
+                  className="flex w-full items-center gap-3 px-6 py-4 text-left"
+                >
+                  <CheckCircle2 className="h-6 w-6 shrink-0 text-green-600 dark:text-green-500" />
+                  <span className="min-w-0 flex-1 truncate font-medium">
+                    {ex.name}
+                  </span>
+                  <span className="shrink-0 text-sm text-muted-foreground">
+                    {sets.length} {sets.length === 1 ? 'set' : 'sets'}
+                  </span>
+                  <ChevronDown
+                    className={cn(
+                      'h-5 w-5 shrink-0 text-muted-foreground',
+                      reopened[ex.name] && 'rotate-180'
+                    )}
+                  />
+                </button>
+              )}
+              {(!isDone || reopened[ex.name]) && (
+                <>
+                  <CardHeader>
+                    <div className="flex justify-between items-start">
+                      <div>
+                        <CardTitle className="text-xl">{ex.name}</CardTitle>
+                        <CardDescription>
+                          Target: {ex.sets} sets of {ex.reps} reps
+                          <br />
+                          Suggestion: {ex.weightOrOption}
+                        </CardDescription>
+                      </div>
+                      <div className="flex -my-2 -mr-2">
+                        <NumberPickerDialog
+                          title="Set Rest Time (seconds)"
+                          initialValue={restTimers[ex.name] || 60}
+                          onSave={(value) =>
+                            setRestTimers((prev) => ({
+                              ...prev,
+                              [ex.name]: value,
+                            }))
+                          }
+                          incrementSteps={[15, 30, 60]}
+                          trigger={
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              title={`Set Rest Time: ${restTimers[ex.name] || 60}s`}
+                            >
+                              <Timer className="h-5 w-5 text-muted-foreground" />
+                            </Button>
+                          }
+                        />
                         <Button
                           variant="ghost"
                           size="icon"
-                          className="h-6 w-6 shrink-0"
-                          onClick={() => handleCopyPreviousSet(ex.name, setIndex)}
-                          title="Copy from previous set"
+                          onClick={() => handleSwapExercise(ex)}
+                          disabled={isSuggestionLoading}
+                          title="Swap Exercise"
                         >
-                          <Copy className="h-4 w-4 text-muted-foreground" />
+                          <Replace className="h-5 w-5 text-muted-foreground" />
+                          <span className="sr-only">
+                            Swap exercise for {ex.name}
+                          </span>
                         </Button>
-                      ) : (
-                        <div className="h-6 w-6 shrink-0" />
-                      )}
-                    </div>
-
-                    <NumberPickerDialog
-                      title={`Set ${setIndex + 1} Reps`}
-                      initialValue={set.reps}
-                      onSave={(value) =>
-                        handleSetChange(ex.name, setIndex, 'reps', value)
-                      }
-                      incrementSteps={[1, 5, 10]}
-                      trigger={
-                        <Button variant="outline" className="h-10 text-base">
-                          {set.reps || (
-                            <span className="text-muted-foreground">
-                              {typeof ex.reps === 'string' ? ex.reps : 'Reps'}
-                            </span>
-                          )}
-                        </Button>
-                      }
-                    />
-
-                    <NumberPickerDialog
-                      title={`Set ${setIndex + 1} Weight (${userProfile?.displayWeightUnit || 'kg'})`}
-                      initialValue={set.weight}
-                      onSave={(value) =>
-                        handleSetChange(ex.name, setIndex, 'weight', value)
-                      }
-                      incrementSteps={[2.5, 5, 10]}
-                      trigger={
-                        <Button variant="outline" className="h-10 text-base">
-                          {set.weight ? (
-                            `${set.weight}`
-                          ) : (
-                            <span className="text-muted-foreground">Weight</span>
-                          )}
-                        </Button>
-                      }
-                    />
-
-                    <div className="hidden sm:flex justify-center items-center">
-                      {set.completed && !isTimerRunning && (
                         <Button
-                          variant="secondary"
-                          size="sm"
-                          onClick={() => startTimer(ex.name, setIndex)}
+                          variant="ghost"
+                          size="icon"
+                          onClick={() => handleGetExplanation(ex.name)}
+                          title="Get Explanation"
                         >
-                          <Play className="mr-2 h-4 w-4" />
-                          Start Rest
+                          <Info className="h-5 w-5 text-muted-foreground" />
+                          <span className="sr-only">
+                            Get explanation for {ex.name}
+                          </span>
                         </Button>
-                      )}
+                      </div>
                     </div>
-                  </div>
+                  </CardHeader>
+                  <CardContent className="space-y-4 pt-0">
+                    <div className="grid grid-cols-[5.25rem,1fr,1fr] sm:grid-cols-[7.5rem,1fr,1fr,8rem] items-center gap-2 sm:gap-4 text-sm text-center font-semibold text-muted-foreground">
+                      <Checkbox
+                        checked={
+                          exerciseState[ex.name]?.sets.every((s) => s.completed)
+                            ? true
+                            : exerciseState[ex.name]?.sets.some(
+                                  (s) => s.completed
+                                )
+                              ? 'indeterminate'
+                              : false
+                        }
+                        onCheckedChange={() => handleToggleAllSets(ex.name)}
+                        className="h-8 w-8 [&_svg]:h-5 [&_svg]:w-5"
+                        aria-label="Mark all sets done"
+                        title="Mark all sets done"
+                      />
+                      <div>Reps</div>
+                      <div>
+                        Weight ({userProfile?.displayWeightUnit || 'kg'})
+                      </div>
+                      <div className="hidden sm:block" />
+                    </div>
+                    {exerciseState[ex.name]?.sets.map((set, setIndex) => (
+                      <div key={setIndex} className="space-y-2">
+                        <div className="grid grid-cols-[5.25rem,1fr,1fr] sm:grid-cols-[7.5rem,1fr,1fr,8rem] items-center gap-2 sm:gap-4">
+                          <div className="flex items-center gap-1 sm:gap-2">
+                            <Checkbox
+                              id={`${ex.name}-set-${setIndex}`}
+                              checked={set.completed}
+                              onCheckedChange={(checked) =>
+                                handleSetChecked(ex.name, setIndex, !!checked)
+                              }
+                              className="h-8 w-8 [&_svg]:h-5 [&_svg]:w-5"
+                            />
+                            <label
+                              htmlFor={`${ex.name}-set-${setIndex}`}
+                              className="font-semibold text-sm"
+                            >
+                              <span className="sm:hidden">{setIndex + 1}</span>
+                              <span className="hidden sm:inline">
+                                Set {setIndex + 1}
+                              </span>
+                            </label>
+                            {setIndex > 0 ? (
+                              <Button
+                                variant="ghost"
+                                size="icon"
+                                className="h-6 w-6 shrink-0"
+                                onClick={() =>
+                                  handleCopyPreviousSet(ex.name, setIndex)
+                                }
+                                title="Copy from previous set"
+                              >
+                                <Copy className="h-4 w-4 text-muted-foreground" />
+                              </Button>
+                            ) : (
+                              <div className="h-6 w-6 shrink-0" />
+                            )}
+                          </div>
 
-                  {/* Timer row — mobile only */}
-                  <div className="sm:hidden">
-                    {set.completed && !isTimerRunning && (
+                          <NumberPickerDialog
+                            title={`Set ${setIndex + 1} Reps`}
+                            initialValue={set.reps}
+                            onSave={(value) =>
+                              handleSetChange(ex.name, setIndex, 'reps', value)
+                            }
+                            incrementSteps={[1, 5, 10]}
+                            trigger={
+                              <Button
+                                variant="outline"
+                                className="h-10 text-base"
+                              >
+                                {set.reps || (
+                                  <span className="text-muted-foreground">
+                                    {typeof ex.reps === 'string'
+                                      ? ex.reps
+                                      : 'Reps'}
+                                  </span>
+                                )}
+                              </Button>
+                            }
+                          />
+
+                          <NumberPickerDialog
+                            title={`Set ${setIndex + 1} Weight (${userProfile?.displayWeightUnit || 'kg'})`}
+                            initialValue={set.weight}
+                            onSave={(value) =>
+                              handleSetChange(
+                                ex.name,
+                                setIndex,
+                                'weight',
+                                value
+                              )
+                            }
+                            incrementSteps={[2.5, 5, 10]}
+                            trigger={
+                              <Button
+                                variant="outline"
+                                className="h-10 text-base"
+                              >
+                                {set.weight ? (
+                                  `${set.weight}`
+                                ) : (
+                                  <span className="text-muted-foreground">
+                                    Weight
+                                  </span>
+                                )}
+                              </Button>
+                            }
+                          />
+
+                          <div className="hidden sm:flex justify-center items-center">
+                            {setIndex === lastDoneSet && !isTimerRunning && (
+                              <Button
+                                variant="secondary"
+                                size="sm"
+                                onClick={() => startTimer(ex.name, setIndex)}
+                              >
+                                <Play className="mr-2 h-4 w-4" />
+                                Start Rest
+                              </Button>
+                            )}
+                          </div>
+                        </div>
+
+                        {/* Timer row — mobile only */}
+                        <div className="sm:hidden">
+                          {setIndex === lastDoneSet && !isTimerRunning && (
+                            <Button
+                              variant="secondary"
+                              size="sm"
+                              className="w-full"
+                              onClick={() => startTimer(ex.name, setIndex)}
+                            >
+                              <Play className="mr-2 h-4 w-4" />
+                              Rest ({restTimers[ex.name] || 60}s)
+                            </Button>
+                          )}
+                        </div>
+                      </div>
+                    ))}
+                    {notes || openNotes[ex.name] ? (
+                      <div className="relative mt-4">
+                        <NotebookText className="absolute left-3 top-3 h-4 w-4 text-muted-foreground" />
+                        <Textarea
+                          placeholder="How did it feel? Add notes here."
+                          value={notes || ''}
+                          onChange={(e) =>
+                            handleNotesChange(ex.name, e.target.value)
+                          }
+                          autoFocus={openNotes[ex.name]}
+                          className="pl-9"
+                        />
+                      </div>
+                    ) : (
                       <Button
-                        variant="secondary"
+                        variant="ghost"
                         size="sm"
-                        className="w-full"
-                        onClick={() => startTimer(ex.name, setIndex)}
+                        className="-ml-3 text-muted-foreground"
+                        onClick={() =>
+                          setOpenNotes((prev) => ({ ...prev, [ex.name]: true }))
+                        }
                       >
-                        <Play className="mr-2 h-4 w-4" />
-                        Rest ({restTimers[ex.name] || 60}s)
+                        <NotebookText className="mr-2 h-4 w-4" />
+                        Add a note
                       </Button>
                     )}
-                  </div>
-                </div>
-              ))}
-              <div className="relative mt-4">
-                <NotebookText className="absolute left-3 top-3 h-4 w-4 text-muted-foreground" />
-                <Textarea
-                  placeholder="How did it feel? Add notes here."
-                  value={exerciseState[ex.name]?.notes || ''}
-                  onChange={(e) => handleNotesChange(ex.name, e.target.value)}
-                  className="pl-9"
-                />
-              </div>
-            </CardContent>
-          </Card>
-        ))}
+                  </CardContent>
+                </>
+              )}
+            </Card>
+          );
+        })}
       </div>
 
       {dayPlan.cardio && (
@@ -1081,12 +1202,36 @@ export default function WorkoutDayView({ day }: { day: string }) {
         </Card>
       )}
 
-      <div className="pt-4">
-        <Button onClick={handleFinishWorkout} className="w-full">
-          <Check className="mr-2 h-4 w-4" />
-          Finish & Log Workout
-        </Button>
+      <div className="sticky bottom-0 z-20 -mx-4 -mb-4 border-t bg-card md:-mx-6 md:-mb-6">
+        <div
+          className="h-1 bg-primary transition-[width]"
+          style={{ width: `${(doneCount / dayPlan.exercises.length) * 100}%` }}
+        />
+        <div className="flex items-center justify-between gap-4 px-4 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] md:px-6">
+          <span className="text-sm font-medium">
+            {doneCount} of {dayPlan.exercises.length} done
+          </span>
+          <Button size="lg" onClick={handleFinishClick}>
+            <Check className="mr-2 h-4 w-4" />
+            Finish Workout
+          </Button>
+        </div>
       </div>
+
+      <AlertDialog open={isConfirmingFinish} onOpenChange={setIsConfirmingFinish}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Finish this workout?</AlertDialogTitle>
+            <AlertDialogDescription>
+              You still have sets left. Only the exercises you started will be logged.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Keep going</AlertDialogCancel>
+            <AlertDialogAction onClick={handleFinishWorkout}>Finish</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       {/* Fullscreen rest timer overlay — rendered in document.body via portal to escape sidebar transforms */}
       {isTimerRunning && createPortal(

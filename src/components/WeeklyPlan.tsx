@@ -11,7 +11,7 @@ import {
 } from './ui/card';
 import { Button } from './ui/button';
 import Link from 'next/link';
-import { ArrowRight, CalendarDays, Moon, CheckCircle2 } from 'lucide-react';
+import { ArrowRight, CalendarDays, Library, Moon, CheckCircle2 } from 'lucide-react';
 import { getTodayDayName } from '@/lib/utils';
 import Image from 'next/image';
 import { placeholderImages } from '@/lib/placeholder-images.json';
@@ -90,6 +90,12 @@ export default function WeeklyPlan() {
             Currently active plan: <span className="font-semibold text-primary">{activePlan.name}</span>
           </p>
         </div>
+        <Button asChild variant="outline" size="sm" className="self-start md:hidden">
+          <Link href="/plans">
+            <Library className="mr-2 h-4 w-4" />
+            Manage Plans
+          </Link>
+        </Button>
       </div>
       <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
         {allDays.map((day) => {
