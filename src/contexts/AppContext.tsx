@@ -137,9 +137,12 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
   const [cardioLogEntries, setCardioLogEntries] = useState<CardioLogEntry[]>([]);
   const [hiitWorkouts, setHiitWorkouts] = useState<HiitWorkout[]>([]);
   const [isLoading, setIsLoading] = useState(true);
+  // Whose data is loaded: a user id, null when signed out, undefined before the first load.
+  const [loadedUserId, setLoadedUserId] = useState<string | null>();
   const { toast } = useToast();
 
   useEffect(() => {
+    let isStale = false;
     const loadData = async () => {
       if (user && areServicesAvailable) {
         setIsLoading(true);
@@ -153,6 +156,7 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
             getCardioLogEntries(user.uid),
             getHiitWorkouts(user.uid),
           ]);
+          if (isStale) return;
           setUserProfileState(profile);
           setAllPlansState(plans);
           if (profile?.activePlanId) {
@@ -171,7 +175,10 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
         } catch (error) {
           console.error('Failed to load data from Firestore', error);
         } finally {
-          setIsLoading(false);
+          if (!isStale) {
+            setLoadedUserId(user.uid);
+            setIsLoading(false);
+          }
         }
       } else if (!userLoading && areServicesAvailable) {
         setUserProfileState(null);
@@ -182,10 +189,14 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
         setBodyWeightEntries([]);
         setCardioLogEntries([]);
         setHiitWorkouts([]);
+        setLoadedUserId(null);
         setIsLoading(false);
       }
     };
     loadData();
+    return () => {
+      isStale = true;
+    };
   }, [user, userLoading, areServicesAvailable]);
 
   const setUserProfile = useCallback(
@@ -522,7 +533,10 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
         hiitWorkouts,
         saveHiitWorkout,
         deleteHiitWorkout,
-        isLoading: isLoading || userLoading || !areServicesAvailable,
+        // On the render where the user first appears, their data hasn't started loading yet.
+        // Without the last check, pages would see no profile and send them to onboarding.
+        isLoading:
+          isLoading || userLoading || !areServicesAvailable || loadedUserId !== (user?.uid ?? null),
         clearAllData,
       }}
     >
