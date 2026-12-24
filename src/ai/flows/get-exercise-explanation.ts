@@ -7,7 +7,7 @@
  * - GetExerciseExplanationOutput - The return type for the getExerciseExplanation function.
  */
 
-import {ai} from '@/ai/genkit';
+import {ai, backupModel} from '@/ai/genkit';
 import {z} from 'genkit';
 
 const GetExerciseExplanationInputSchema = z.object({
@@ -36,6 +36,7 @@ export async function getExerciseExplanation(
 
 const explanationPrompt = ai.definePrompt({
   name: 'getExerciseExplanationPrompt',
+  use: [backupModel],
   input: { schema: GetExerciseExplanationInputSchema },
   output: { schema: GetExerciseExplanationOutputSchema },
   prompt: `You are a certified personal trainer and fitness expert.

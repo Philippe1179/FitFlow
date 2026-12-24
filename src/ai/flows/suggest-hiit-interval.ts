@@ -7,7 +7,7 @@
  * - SuggestHiitIntervalOutput - The return type for the flow.
  */
 
-import {ai} from '@/ai/genkit';
+import {ai, backupModel} from '@/ai/genkit';
 import {z} from 'genkit';
 
 const SuggestHiitIntervalInputSchema = z.object({
@@ -51,6 +51,7 @@ export async function suggestHiitInterval(
 
 const suggestionPrompt = ai.definePrompt({
   name: 'suggestHiitIntervalPrompt',
+  use: [backupModel],
   input: {schema: SuggestHiitIntervalInputSchema},
   output: {schema: SuggestHiitIntervalOutputSchema},
   prompt: `You are an expert fitness coach AI. A user wants to reroll (swap) a single exercise within one interval of their HIIT circuit, keeping the rest of the circuit unchanged.

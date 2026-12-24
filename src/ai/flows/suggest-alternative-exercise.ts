@@ -7,7 +7,7 @@
  * - SuggestAlternativeExerciseOutput - The return type for the flow.
  */
 
-import {ai} from '@/ai/genkit';
+import {ai, backupModel} from '@/ai/genkit';
 import {z} from 'genkit';
 
 const SuggestAlternativeExerciseInputSchema = z.object({
@@ -51,6 +51,7 @@ export async function suggestAlternativeExercise(
 
 const suggestionPrompt = ai.definePrompt({
   name: 'suggestAlternativeExercisePrompt',
+  use: [backupModel],
   input: {schema: SuggestAlternativeExerciseInputSchema},
   output: {schema: SuggestAlternativeExerciseOutputSchema},
   prompt: `You are an expert fitness coach AI. A user wants to swap an exercise in their workout.

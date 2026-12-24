@@ -2,8 +2,11 @@ import 'server-only';
 import { firebaseConfig } from '@/firebase/config';
 import { getAccessToken, verifyIdToken } from '@/lib/server-auth';
 
-/** AI requests each user can make per day (UTC). */
-const DAILY_LIMIT = 50;
+/**
+ * AI requests each user can make per day (UTC). About what Google's free tier
+ * allows the whole app, so it only stays free with an API key that has no billing.
+ */
+const DAILY_LIMIT = 500;
 
 const DOCUMENTS = `projects/${firebaseConfig.projectId}/databases/${firebaseConfig.firestoreDatabaseId}/documents`;
 
