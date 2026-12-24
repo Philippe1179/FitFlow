@@ -8,6 +8,8 @@ import { Button } from './ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from './ui/card';
 import { ArrowLeft, Bell, Flame, Info, SkipForward } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
+import { useTimerAlert } from '@/hooks/use-timer-alert';
+import { InstallForAlertsHint } from './InstallForAlertsHint';
 import { ExerciseExplanationDialog } from './ExerciseExplanationDialog';
 import { ProgressRing } from './ProgressRing';
 import { CelebrationCheck } from './CelebrationCheck';
@@ -83,6 +85,7 @@ export default function HiitSessionView({ workoutId }: { workoutId: string }) {
 
   const swRegistrationRef = useRef<ServiceWorkerRegistration | null>(null);
   const [notifPermission, setNotifPermission] = useState<NotificationPermission | null>(null);
+  const { scheduleAlert, cancelAlert, isAlertScheduled } = useTimerAlert();
   const audioContextRef = useRef<AudioContext | null>(null);
   const backgroundAudioRef = useRef<AudioScheduledSourceNode[] | null>(null);
   const wakeLockRef = useRef<WakeLockSentinel | null>(null);
@@ -236,6 +239,20 @@ export default function HiitSessionView({ workoutId }: { workoutId: string }) {
     }
   }, [remainingSeconds, currentIndex, status, playSound, sayCount]);
 
+  // Rests are when people pick up another app, so have the server announce the
+  // end of each one. The phone may have suspended this page by then.
+  useEffect(() => {
+    const segment = segments[currentIndex];
+    if (status !== 'running' || !sessionStartRef.current || segment.kind === 'work') return;
+    const next = segments[currentIndex + 1];
+    scheduleAlert({
+      endsAt: sessionStartRef.current + cumulativeMs[currentIndex + 1],
+      title: 'Rest Over!',
+      body: next ? `Next: ${next.label}`.slice(0, 200) : 'Time to get back to it.',
+    });
+    return cancelAlert;
+  }, [status, currentIndex, segments, cumulativeMs, scheduleAlert, cancelAlert]);
+
   // The Wake Lock is held only while visible (the browser auto-releases it when the
   // tab/screen is hidden), so re-request it whenever the session resumes visibility.
   useEffect(() => {
@@ -257,7 +274,7 @@ export default function HiitSessionView({ workoutId }: { workoutId: string }) {
         const remaining = nextBoundaryAbs - Date.now();
         if (remaining > 0) {
           scheduleBackgroundCues(remaining);
-          if (sw && Notification.permission === 'granted') {
+          if (sw && Notification.permission === 'granted' && !isAlertScheduled()) {
             const nextSegment = segments[currentIndex + 1];
             sw.postMessage({
               type: 'SCHEDULE_NOTIFICATION',
@@ -275,7 +292,7 @@ export default function HiitSessionView({ workoutId }: { workoutId: string }) {
     };
     document.addEventListener('visibilitychange', handleVisibilityChange);
     return () => document.removeEventListener('visibilitychange', handleVisibilityChange);
-  }, [status, currentIndex, segments, cumulativeMs, scheduleBackgroundCues, cancelBackgroundCues, requestWakeLock]);
+  }, [status, currentIndex, segments, cumulativeMs, scheduleBackgroundCues, cancelBackgroundCues, requestWakeLock, isAlertScheduled]);
 
   const skipSegment = () => {
     if (!sessionStartRef.current) return;
@@ -326,6 +343,8 @@ export default function HiitSessionView({ workoutId }: { workoutId: string }) {
           </Link>
         </Button>
         <h1 className="text-3xl font-bold tracking-tighter">{workout.name}</h1>
+
+        <InstallForAlertsHint />
 
         {notifPermission === 'default' && (
           <div className="flex items-center gap-2 rounded-lg border border-primary/30 bg-primary/5 px-4 py-3 text-sm">

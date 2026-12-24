@@ -12,3 +12,12 @@ env:
     availability:
       - BUILD
       - RUNTIME
+  # Timer alerts. The secret must exist before this deploys: see docs/timer-alerts.md.
+  - variable: APP_URL
+    value: https://studio--studio-9772986985-4b343.us-central1.hosted.app
+    availability:
+      - RUNTIME
+  - variable: VAPID_PRIVATE_KEY
+    secret: VAPID_PRIVATE_KEY
+    availability:
+      - RUNTIME
