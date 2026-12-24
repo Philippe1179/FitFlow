@@ -33,6 +33,7 @@ import {
 } from '@/components/ui/accordion';
 import * as AccordionPrimitive from '@radix-ui/react-accordion';
 import { cn } from '@/lib/utils';
+import { formatRecord } from '@/lib/personal-records';
 
 type AdjustmentState = {
   summary: string;
@@ -284,17 +285,11 @@ export default function ProgressDashboard() {
                 <Plus className="mr-2 h-4 w-4" /> Add PR
               </Button>
             </div>
-            <CardDescription>Manually track your personal bests.</CardDescription>
+            <CardDescription>Added when you beat your best in a workout. You can also add your own.</CardDescription>
           </CardHeader>
           <CardContent className="space-y-2 max-h-[300px] overflow-y-auto">
             {personalRecords.length > 0 ? (
               personalRecords.map((pr) => {
-                const displayWeight =
-                  userProfile?.displayWeightUnit === 'lbs'
-                    ? (pr.weight * 2.20462).toFixed(1)
-                    : pr.weight.toFixed(1);
-                const displayUnit = userProfile?.displayWeightUnit || 'kg';
-
                 return (
                   <div
                     key={pr.id}
@@ -309,7 +304,7 @@ export default function ProgressDashboard() {
                     </div>
                     <div className="flex items-center gap-4">
                       <span className="text-muted-foreground">
-                        {displayWeight} {displayUnit} x {pr.reps} reps
+                        {formatRecord(pr, userProfile?.displayWeightUnit)}
                       </span>
                       <Button
                         variant="ghost"
@@ -328,7 +323,7 @@ export default function ProgressDashboard() {
               })
             ) : (
               <p className="text-sm text-muted-foreground text-center py-8">
-                No personal records added yet. Add your first PR!
+                No personal records yet. Beat a past workout, or add one yourself!
               </p>
             )}
           </CardContent>

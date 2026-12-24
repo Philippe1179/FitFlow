@@ -10,6 +10,7 @@ import {
   CardTitle,
 } from './ui/card';
 import {
+  Award,
   Bike,
   Bell,
   Check,
@@ -37,6 +38,8 @@ import type {
 import { useToast } from '@/hooks/use-toast';
 import { useTimerAlert } from '@/hooks/use-timer-alert';
 import { InstallForAlertsHint } from './InstallForAlertsHint';
+import { getAutoStartRest } from '@/lib/auto-rest';
+import { findNewRecords, formatRecord } from '@/lib/personal-records';
 import Image from 'next/image';
 import { createPortal } from 'react-dom';
 import { placeholderImages } from '@/lib/placeholder-images.json';
@@ -68,8 +71,15 @@ type ExerciseState = {
 };
 
 export default function WorkoutDayView({ day }: { day: string }) {
-  const { activePlan, addCompletedWorkout, userProfile, savePlan, completedWorkouts } =
-    useContext(AppContext);
+  const {
+    activePlan,
+    addCompletedWorkout,
+    addPersonalRecord,
+    userProfile,
+    savePlan,
+    completedWorkouts,
+    personalRecords,
+  } = useContext(AppContext);
   const { toast } = useToast();
   const router = useRouter();
 
@@ -105,6 +115,7 @@ export default function WorkoutDayView({ day }: { day: string }) {
 
   // Completion celebration state
   const [isCelebrating, setIsCelebrating] = useState(false);
+  const [newRecords, setNewRecords] = useState<ReturnType<typeof findNewRecords>>([]);
 
   // Suggestion Dialog state
   const [isSwapDialogOpen, setIsSwapDialogOpen] = useState(false);
@@ -452,6 +463,16 @@ export default function WorkoutDayView({ day }: { day: string }) {
     }));
   };
 
+  const handleSetChecked = (exName: string, setIndex: number, checked: boolean) => {
+    handleSetChange(exName, setIndex, 'completed', checked);
+    if (!checked || isTimerRunning || !getAutoStartRest()) return;
+    // Nothing to rest for after the last set of the workout.
+    const hasSetsLeft = Object.entries(exerciseState).some(([name, { sets }]) =>
+      sets.some((set, i) => !set.completed && !(name === exName && i === setIndex))
+    );
+    if (hasSetsLeft) startTimer(exName, setIndex);
+  };
+
   const handleNotesChange = (exName: string, value: string) => {
     setExerciseState((prev) => ({
       ...prev,
@@ -558,13 +579,17 @@ export default function WorkoutDayView({ day }: { day: string }) {
       weightUnitStored: 'kg',
     };
 
+    const records = findNewRecords(completedExercises, completedWorkouts, personalRecords);
     addCompletedWorkout(completedWorkout);
+    records.forEach((record) => addPersonalRecord(record));
 
     localStorage.removeItem(`workout-progress-${activePlan.id}-${dayPlan.day}`);
     localStorage.removeItem(`workout-rest-timers-${activePlan.id}-${dayPlan.day}`);
 
+    setNewRecords(records);
     setIsCelebrating(true);
-    setTimeout(() => router.push('/'), 1400);
+    // With records to read, leave when the user taps Done.
+    if (records.length === 0) setTimeout(() => router.push('/'), 1400);
   };
 
   const handleGetExplanation = (exerciseName: string) => {
@@ -900,7 +925,7 @@ export default function WorkoutDayView({ day }: { day: string }) {
                         id={`${ex.name}-set-${setIndex}`}
                         checked={set.completed}
                         onCheckedChange={(checked) =>
-                          handleSetChange(ex.name, setIndex, 'completed', !!checked)
+                          handleSetChecked(ex.name, setIndex, !!checked)
                         }
                         className="h-5 w-5"
                       />
@@ -1089,7 +1114,7 @@ export default function WorkoutDayView({ day }: { day: string }) {
         document.body
       )}
 
-      {/* Fullscreen completion celebration — briefly shown before returning home */}
+      {/* Fullscreen completion celebration, with any new records, before returning home */}
       {isCelebrating && createPortal(
         <div className="fixed inset-0 z-[110] bg-background/95 backdrop-blur-sm flex flex-col items-center justify-center gap-4 p-8">
           <CelebrationCheck size={96} iconClassName="text-primary" glowClassName="bg-primary" />
@@ -1097,6 +1122,30 @@ export default function WorkoutDayView({ day }: { day: string }) {
           <p className="text-muted-foreground text-center">
             Great job, {userProfile?.name}! Your workout has been logged.
           </p>
+          {newRecords.length > 0 && (
+            <>
+              <div className="w-full max-w-sm max-h-[40vh] overflow-y-auto space-y-2 mt-4">
+                <h3 className="flex items-center justify-center gap-2 text-lg font-semibold">
+                  <Award className="h-5 w-5 text-primary" />
+                  {newRecords.length === 1 ? 'New Personal Record!' : `${newRecords.length} New Personal Records!`}
+                </h3>
+                {newRecords.map((record) => (
+                  <div
+                    key={record.exerciseName}
+                    className="flex items-center justify-between gap-4 rounded-lg bg-muted px-4 py-3 text-sm"
+                  >
+                    <span className="font-medium">{record.exerciseName}</span>
+                    <span className="shrink-0 text-muted-foreground">
+                      {formatRecord(record, userProfile?.displayWeightUnit)}
+                    </span>
+                  </div>
+                ))}
+              </div>
+              <Button size="lg" className="mt-4 px-10" onClick={() => router.push('/')}>
+                Done
+              </Button>
+            </>
+          )}
         </div>,
         document.body
       )}
