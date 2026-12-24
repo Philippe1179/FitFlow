@@ -5,6 +5,16 @@ import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'r
 import { createPortal } from 'react-dom';
 import Link from 'next/link';
 import { Button } from './ui/button';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from './ui/alert-dialog';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from './ui/card';
 import { ArrowLeft, Bell, Flame, Info, Pause, Play, RotateCcw, SkipForward } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
@@ -85,6 +95,8 @@ export default function HiitSessionView({ workoutId }: { workoutId: string }) {
   const [currentIndex, setCurrentIndex] = useState(0);
   const [remainingSeconds, setRemainingSeconds] = useState(0);
   const [explainingExercise, setExplainingExercise] = useState<string | null>(null);
+  const [isConfirmingFinish, setIsConfirmingFinish] = useState(false);
+  const resumeAfterConfirmRef = useRef(false);
   // Where a saved session was interrupted, if there is one to continue.
   const [savedIndex, setSavedIndex] = useState<number | null>(null);
   // Bumped when the clock is moved by hand, so anything timed off it is redone.
@@ -221,6 +233,18 @@ export default function HiitSessionView({ workoutId }: { workoutId: string }) {
     audioContextRef.current?.resume().catch(() => {});
     sessionStartRef.current = Date.now() - pausedElapsedRef.current;
     setStatus('running');
+  };
+
+  // The clock stops while the question is open, so saying no loses no time.
+  const askToFinish = () => {
+    resumeAfterConfirmRef.current = status === 'running';
+    if (status === 'running') pauseSession();
+    setIsConfirmingFinish(true);
+  };
+
+  const keepGoing = () => {
+    setIsConfirmingFinish(false);
+    if (resumeAfterConfirmRef.current) resumeSession();
   };
 
   /** Moves the clock to the start of a segment, staying paused if paused. */
@@ -524,12 +548,35 @@ export default function HiitSessionView({ workoutId }: { workoutId: string }) {
               <span className="sr-only">Skip to the next interval</span>
             </Button>
           </div>
-          <Button variant="ghost" className="text-muted-foreground" onClick={finishSession}>
+          <Button variant="ghost" className="text-muted-foreground" onClick={askToFinish}>
             Finish Early
           </Button>
         </div>,
         document.body
       )}
+      <AlertDialog open={isConfirmingFinish} onOpenChange={(open) => !open && keepGoing()}>
+        {/* Above the full-screen timer, which is at z-[100] */}
+        <AlertDialogContent className="z-[110] w-[calc(100%-2rem)] rounded-lg">
+          <AlertDialogHeader>
+            <AlertDialogTitle>Finish early?</AlertDialogTitle>
+            <AlertDialogDescription>
+              This ends the session and logs it to your cardio history. You won't be able to continue it.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Keep Going</AlertDialogCancel>
+            {/* preventDefault: closing the dialog would count as "keep going" */}
+            <AlertDialogAction
+              onClick={(e) => {
+                e.preventDefault();
+                finishSession();
+              }}
+            >
+              Finish Session
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </>
   );
 }
