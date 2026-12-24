@@ -29,7 +29,7 @@ import { useContext, useTransition } from 'react';
 import { AppContext } from '@/contexts/AppContext';
 import { useRouter } from 'next/navigation';
 import { useToast } from '@/hooks/use-toast';
-import { ChevronsUpDown, Wand2, Trash2, Save } from 'lucide-react';
+import { ChevronsUpDown, Wand2, Save } from 'lucide-react';
 import { RadioGroup, RadioGroupItem } from './ui/radio-group';
 import type { UserProfile } from '@/lib/types';
 import {
@@ -37,17 +37,6 @@ import {
   CollapsibleContent,
   CollapsibleTrigger,
 } from './ui/collapsible';
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-  AlertDialogTrigger,
-} from './ui/alert-dialog';
 
 const formSchema = z
   .object({
@@ -131,7 +120,7 @@ const formSchema = z
 
 export default function OnboardingForm() {
   const [isPending, startTransition] = useTransition();
-  const { setUserProfile, userProfile, addNewPlan, clearAllData } =
+  const { setUserProfile, userProfile, addNewPlan } =
     useContext(AppContext);
   const router = useRouter();
   const { toast } = useToast();
@@ -289,31 +278,6 @@ export default function OnboardingForm() {
         description: 'Your profile information has been updated.',
       });
       window.scrollTo(0, 0);
-    });
-  };
-
-  const handleClearData = () => {
-    startTransition(async () => {
-      await clearAllData();
-      form.reset({
-        name: '',
-        age: 25,
-        weight: 155,
-        weightUnit: 'lbs',
-        heightUnit: 'ft',
-        heightCm: 175,
-        heightFt: 5,
-        heightIn: 9,
-        fitnessGoals: '',
-        availableEquipment: '',
-        preferredWorkoutDays: '3 times a week',
-        skillLevel: 'beginner',
-        existingPlan: '',
-      });
-      toast({
-        title: 'Data Cleared',
-        description: 'All your profile and workout data has been removed.',
-      });
     });
   };
 
@@ -643,32 +607,6 @@ export default function OnboardingForm() {
                   <Save className="mr-2"/>
                   {isPending ? 'Saving...' : 'Save Profile Only'}
                 </Button>
-              )}
-               {userProfile && (
-                <div className="sm:mr-auto">
-                  <AlertDialog>
-                    <AlertDialogTrigger asChild>
-                      <Button type="button" variant="destructive" className="w-full sm:w-auto">
-                        <Trash2 className="mr-2" />
-                        Clear My Data
-                      </Button>
-                    </AlertDialogTrigger>
-                    <AlertDialogContent>
-                      <AlertDialogHeader>
-                        <AlertDialogTitle>Are you absolutely sure?</AlertDialogTitle>
-                        <AlertDialogDescription>
-                          This action cannot be undone. This will permanently delete all your profile and workout data from our servers.
-                        </AlertDialogDescription>
-                      </AlertDialogHeader>
-                      <AlertDialogFooter>
-                        <AlertDialogCancel>Cancel</AlertDialogCancel>
-                        <AlertDialogAction onClick={handleClearData} disabled={isPending}>
-                          {isPending ? 'Clearing Data...' : 'Yes, delete my data'}
-                        </AlertDialogAction>
-                      </AlertDialogFooter>
-                    </AlertDialogContent>
-                  </AlertDialog>
-                </div>
               )}
             </div>
           </form>
