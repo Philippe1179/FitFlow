@@ -12,6 +12,7 @@ import { useTimerAlert } from '@/hooks/use-timer-alert';
 import { InstallForAlertsHint } from './InstallForAlertsHint';
 import { ExerciseExplanationDialog } from './ExerciseExplanationDialog';
 import { ProgressRing } from './ProgressRing';
+import { CountdownVoiceCard } from './CountdownVoiceCard';
 import { CelebrationCheck } from './CelebrationCheck';
 import { COUNTDOWN_VOICE_FROM, useCountdownVoice } from '@/hooks/use-countdown-voice';
 
@@ -392,6 +393,8 @@ export default function HiitSessionView({ workoutId }: { workoutId: string }) {
         <Button size="lg" className="w-full" onClick={startSession}>
           Start Session
         </Button>
+
+        <CountdownVoiceCard />
 
         <ExerciseExplanationDialog
           exerciseName={explainingExercise}

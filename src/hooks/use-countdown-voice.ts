@@ -1,17 +1,17 @@
 'use client';
 
 import { useCallback, useRef } from 'react';
+import { countdownClipUrl, getCountdownVoice } from '@/lib/countdown-voices';
 
 /** Highest number the voice counts down from. */
 export const COUNTDOWN_VOICE_FROM = 5;
 
 const COUNTS = Array.from({ length: COUNTDOWN_VOICE_FROM }, (_, i) => COUNTDOWN_VOICE_FROM - i);
-const clipUrl = (n: number) => `/audio/countdown/${n}.wav`;
 
 /**
  * Speaks the final seconds of an interval ("5… 4… 3… 2… 1").
  *
- * Prefers pre-rendered voice clips in `public/audio/countdown/` — those decode
+ * Prefers the chosen voice's clips in `public/audio/countdown/` — those decode
  * into AudioBuffers, so they can be scheduled on the Web Audio clock and still
  * fire while the tab is hidden. When the clips aren't present it falls back to
  * the browser's own speech voice, which only works while the tab is visible.
@@ -30,18 +30,19 @@ export function useCountdownVoice(getAudioContext: () => AudioContext | null) {
     if (loadRef.current) return loadRef.current;
     const ctx = getContextRef.current();
     if (!ctx) return Promise.resolve();
+    const voice = getCountdownVoice();
     loadRef.current = (async () => {
       try {
         const decoded = await Promise.all(
           COUNTS.map(async (n) => {
-            const res = await fetch(clipUrl(n));
+            const res = await fetch(countdownClipUrl(voice, `${n}.wav`));
             if (!res.ok) throw new Error(`no clip for ${n}`);
             return [n, await ctx.decodeAudioData(await res.arrayBuffer())] as const;
           })
         );
         clipsRef.current = new Map(decoded);
       } catch {
-        // No clips generated yet — speech synthesis covers it.
+        // Clips unavailable — speech synthesis covers it.
         clipsRef.current = null;
       }
     })();
