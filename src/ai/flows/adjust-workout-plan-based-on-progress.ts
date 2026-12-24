@@ -7,7 +7,7 @@
  * - AdjustWorkoutPlanOutput - The return type for the adjustWorkoutPlanBasedOnProgress function.
  */
 
-import {ai} from '@/ai/genkit';
+import {ai, backupModel} from '@/ai/genkit';
 import {z} from 'genkit';
 
 // Input Schema for the workout plan adjustment flow
@@ -54,6 +54,7 @@ export async function adjustWorkoutPlanBasedOnProgress(
 
 const prompt = ai.definePrompt({
   name: 'adjustWorkoutPlanPrompt',
+  use: [backupModel],
   input: {schema: AdjustWorkoutPlanInputSchema},
   output: {schema: AdjustWorkoutPlanOutputSchema},
   prompt: `You are an expert fitness coach and AI assistant for a fitness app called FitFlow.

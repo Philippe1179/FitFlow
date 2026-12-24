@@ -8,7 +8,7 @@
  * - GenerateHiitWorkoutOutput - The return type for the generateHiitWorkout function.
  */
 
-import {ai} from '@/ai/genkit';
+import {ai, backupModel} from '@/ai/genkit';
 import {z} from 'genkit';
 
 const GenerateHiitWorkoutInputSchema = z.object({
@@ -66,6 +66,7 @@ export async function generateHiitWorkout(
 
 const hiitWorkoutPrompt = ai.definePrompt({
   name: 'generateHiitWorkoutPrompt',
+  use: [backupModel],
   input: { schema: GenerateHiitWorkoutInputSchema },
   output: { schema: GenerateHiitWorkoutOutputSchema },
   prompt: `You are an AI fitness coach designing a High-Intensity Interval Training (HIIT) circuit.

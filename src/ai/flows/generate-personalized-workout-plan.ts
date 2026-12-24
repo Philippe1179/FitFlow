@@ -7,7 +7,7 @@
  * - GenerateWorkoutPlanOutput - The return type for the generateWorkoutPlan function.
  */
 
-import {ai} from '@/ai/genkit';
+import {ai, backupModel} from '@/ai/genkit';
 import {z} from 'genkit';
 
 const GenerateWorkoutPlanInputSchema = z.object({
@@ -96,6 +96,7 @@ export async function generateWorkoutPlan(
 
 const workoutPlanPrompt = ai.definePrompt({
   name: 'generateWorkoutPlanPrompt',
+  use: [backupModel],
   input: { schema: GenerateWorkoutPlanInputSchema },
   output: { schema: GenerateWorkoutPlanOutputSchema },
   prompt: `You are an AI assistant that structures workout plans into a JSON format. Your primary role is to accurately convert user-provided text into a structured 7-day workout plan.
