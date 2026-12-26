@@ -15,10 +15,17 @@ export type UserProfile = {
   availableEquipment: string;
   preferredWorkoutDays: string;
   skillLevel: 'beginner' | 'intermediate' | 'advanced';
+  plateSetups?: { kg?: PlateSetup; lbs?: PlateSetup };
   existingPlan?: string;
   activePlanId?: string;
   dailyStepGoal?: number;
   goalWeight?: GoalWeight | null; // null once removed, because saving merges and would keep a missing field
+};
+
+/** What the user can load on a bar, in one unit. */
+export type PlateSetup = {
+  bar: number;
+  pairs: Record<string, number>; // plate size to how many pairs they own
 };
 
 export type WorkoutPlan = GenerateWorkoutPlanOutput & {
@@ -37,6 +44,17 @@ export interface ExerciseLog {
   }[];
   notes?: string;
 }
+
+/** A workout that was started but not finished yet. */
+export type UnfinishedWorkout = {
+  exercises: {
+    [exerciseName: string]: {
+      sets: { reps: string | number; weight: string | number; completed: boolean }[]; // weight in the display unit
+      notes: string;
+    };
+  };
+  savedAt: number; // when it last changed, in ms
+};
 
 export interface CompletedWorkout {
   id?: string; // Firestore document ID

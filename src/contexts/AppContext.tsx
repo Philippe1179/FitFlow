@@ -15,6 +15,7 @@ import type {
   BodyWeightEntry,
   CardioLogEntry,
   HiitWorkout,
+  UnfinishedWorkout,
 } from '@/lib/types';
 import { useFirebase } from '@/firebase';
 import {
@@ -58,6 +59,10 @@ import {
   getHiitWorkouts,
   clearHiitWorkouts,
 } from '@/firebase/firestore/hiit-workouts';
+import {
+  getUnfinishedWorkouts,
+  saveUnfinishedWorkout as fbSaveUnfinishedWorkout,
+} from '@/firebase/firestore/unfinished-workouts';
 import { useToast } from '@/hooks/use-toast';
 
 interface AppContextType {
@@ -74,7 +79,8 @@ interface AppContextType {
     setActive?: boolean
   ) => Promise<WorkoutPlan | undefined>;
   completedWorkouts: CompletedWorkout[];
-  addCompletedWorkout: (workout: CompletedWorkout) => void;
+  /** Resolves once the workout is in the account, to whether it was saved. */
+  addCompletedWorkout: (workout: CompletedWorkout) => Promise<boolean>;
   deleteCompletedWorkout: (workoutId: string) => Promise<void>;
   personalRecords: PersonalRecord[];
   addPersonalRecord: (
@@ -92,6 +98,9 @@ interface AppContextType {
   hiitWorkouts: HiitWorkout[];
   saveHiitWorkout: (workout: HiitWorkout) => Promise<HiitWorkout | undefined>;
   deleteHiitWorkout: (workoutId: string) => Promise<void>;
+  /** Backups from the account, as they were when the app loaded, plus changes made since. */
+  unfinishedWorkouts: Record<string, UnfinishedWorkout>;
+  saveUnfinishedWorkout: (key: string, workout: UnfinishedWorkout | null) => void;
   isLoading: boolean;
   clearAllData: () => Promise<void>;
 }
@@ -106,7 +115,7 @@ export const AppContext = createContext<AppContextType>({
   setActivePlan: async () => {},
   addNewPlan: async () => undefined,
   completedWorkouts: [],
-  addCompletedWorkout: () => {},
+  addCompletedWorkout: async () => false,
   deleteCompletedWorkout: async () => {},
   personalRecords: [],
   addPersonalRecord: async () => {},
@@ -120,6 +129,8 @@ export const AppContext = createContext<AppContextType>({
   hiitWorkouts: [],
   saveHiitWorkout: async () => undefined,
   deleteHiitWorkout: async () => {},
+  unfinishedWorkouts: {},
+  saveUnfinishedWorkout: () => {},
   isLoading: true,
   clearAllData: async () => {},
 });
@@ -136,6 +147,7 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
   const [bodyWeightEntries, setBodyWeightEntries] = useState<BodyWeightEntry[]>([]);
   const [cardioLogEntries, setCardioLogEntries] = useState<CardioLogEntry[]>([]);
   const [hiitWorkouts, setHiitWorkouts] = useState<HiitWorkout[]>([]);
+  const [unfinishedWorkouts, setUnfinishedWorkouts] = useState<Record<string, UnfinishedWorkout>>({});
   const [isLoading, setIsLoading] = useState(true);
   // Whose data is loaded: a user id, null when signed out, undefined before the first load.
   const [loadedUserId, setLoadedUserId] = useState<string | null>();
@@ -147,7 +159,7 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
       if (user && areServicesAvailable) {
         setIsLoading(true);
         try {
-          const [profile, plans, completed, records, weightEntries, cardioEntries, hiitWorkoutTemplates] = await Promise.all([
+          const [profile, plans, completed, records, weightEntries, cardioEntries, hiitWorkoutTemplates, unfinished] = await Promise.all([
             getUserProfile(user.uid),
             getWorkoutPlans(user.uid),
             getCompletedWorkouts(user.uid),
@@ -155,6 +167,7 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
             getBodyWeightEntries(user.uid),
             getCardioLogEntries(user.uid),
             getHiitWorkouts(user.uid),
+            getUnfinishedWorkouts(user.uid),
           ]);
           if (isStale) return;
           setUserProfileState(profile);
@@ -172,6 +185,7 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
           setBodyWeightEntries(weightEntries);
           setCardioLogEntries(cardioEntries);
           setHiitWorkouts(hiitWorkoutTemplates);
+          setUnfinishedWorkouts(unfinished);
         } catch (error) {
           console.error('Failed to load data from Firestore', error);
         } finally {
@@ -189,6 +203,7 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
         setBodyWeightEntries([]);
         setCardioLogEntries([]);
         setHiitWorkouts([]);
+        setUnfinishedWorkouts({});
         setLoadedUserId(null);
         setIsLoading(false);
       }
@@ -305,14 +320,12 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
   );
 
   const addCompletedWorkout = useCallback(
-    (workout: CompletedWorkout) => {
-      if (user) {
-        fbAddCompletedWorkout(user.uid, workout).then((newWorkout) => {
-          if (newWorkout) {
-            setCompletedWorkouts((prev) => [...prev, newWorkout]);
-          }
-        });
-      }
+    async (workout: CompletedWorkout) => {
+      if (!user) return false;
+      const newWorkout = await fbAddCompletedWorkout(user.uid, workout);
+      if (!newWorkout) return false;
+      setCompletedWorkouts((prev) => [...prev, newWorkout]);
+      return true;
     },
     [user]
   );
@@ -481,6 +494,15 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
     [user, toast]
   );
 
+  const saveUnfinishedWorkout = useCallback(
+    (key: string, workout: UnfinishedWorkout | null) => {
+      if (!user) return;
+      setUnfinishedWorkouts(({ [key]: _, ...others }) => (workout ? { ...others, [key]: workout } : others));
+      fbSaveUnfinishedWorkout(user.uid, key, workout);
+    },
+    [user]
+  );
+
   const clearAllData = useCallback(async () => {
     if (user) {
       setIsLoading(true);
@@ -502,6 +524,7 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
         setBodyWeightEntries([]);
         setCardioLogEntries([]);
         setHiitWorkouts([]);
+        setUnfinishedWorkouts({});
       } catch (error) {
         console.error('Failed to clear data', error);
       } finally {
@@ -536,6 +559,8 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
         hiitWorkouts,
         saveHiitWorkout,
         deleteHiitWorkout,
+        unfinishedWorkouts,
+        saveUnfinishedWorkout,
         // On the render where the user first appears, their data hasn't started loading yet.
         // Without the last check, pages would see no profile and send them to onboarding.
         isLoading:

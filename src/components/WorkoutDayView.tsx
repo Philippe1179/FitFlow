@@ -1,7 +1,7 @@
 'use client';
 
 import { AppContext } from '@/contexts/AppContext';
-import { useCallback, useContext, useEffect, useRef, useState, useTransition } from 'react';
+import { useCallback, useContext, useEffect, useMemo, useRef, useState, useTransition } from 'react';
 import {
   Card,
   CardContent,
@@ -36,19 +36,32 @@ import type {
   CompletedWorkout,
   Exercise,
   ExerciseLog,
+  UnfinishedWorkout,
   WorkoutDayPlan,
 } from '@/lib/types';
 import { useToast } from '@/hooks/use-toast';
 import { useTimerAlert } from '@/hooks/use-timer-alert';
+import { useWakeLock } from '@/hooks/use-wake-lock';
+import { useWorkoutBackup } from '@/hooks/use-workout-backup';
+import {
+  clearLocalWorkout,
+  pickUnfinishedWorkout,
+  readLocalWorkout,
+  unfinishedWorkoutKey,
+  writeLocalWorkout,
+} from '@/lib/unfinished-workout';
 import { InstallForAlertsHint } from './InstallForAlertsHint';
 import { getAutoStartRest } from '@/lib/auto-rest';
 import { getNextWeight } from '@/lib/next-weight';
+import { getBarLoads, getPlateSetup, getWarmUpSets, isBarbellLift } from '@/lib/plates';
 import { findNewRecords, formatRecord } from '@/lib/personal-records';
 import Image from 'next/image';
 import { createPortal } from 'react-dom';
 import { placeholderImages } from '@/lib/placeholder-images.json';
 import Link from 'next/link';
 import { NumberPickerDialog } from './NumberPickerDialog';
+import { PlatesPanel } from './PlatesPanel';
+import { WarmUpSets } from './WarmUpSets';
 import { useRouter } from 'next/navigation';
 import {
   getExerciseExplanationAction,
@@ -79,12 +92,7 @@ import { ProgressRing } from './ProgressRing';
 import { CelebrationCheck } from './CelebrationCheck';
 import { cn } from '@/lib/utils';
 
-type ExerciseState = {
-  [key: string]: {
-    sets: { reps: string | number; weight: string | number; completed: boolean }[];
-    notes: string;
-  };
-};
+type ExerciseState = UnfinishedWorkout['exercises'];
 
 export default function WorkoutDayView({ day }: { day: string }) {
   const {
@@ -95,6 +103,8 @@ export default function WorkoutDayView({ day }: { day: string }) {
     savePlan,
     completedWorkouts,
     personalRecords,
+    unfinishedWorkouts,
+    saveUnfinishedWorkout,
   } = useContext(AppContext);
   const { toast } = useToast();
   const router = useRouter();
@@ -103,7 +113,12 @@ export default function WorkoutDayView({ day }: { day: string }) {
     (d) => d.day.toLowerCase() === day.toLowerCase()
   );
 
+  const workoutKey = unfinishedWorkoutKey(activePlan?.id, dayPlan?.day ?? day);
+
   const [exerciseState, setExerciseState] = useState<ExerciseState>({});
+  // Set by the user's own changes, so that just opening a workout doesn't save it as started.
+  const hasUnsavedChangeRef = useRef(false);
+  const { queueBackup, cancelBackup } = useWorkoutBackup();
   // Finished exercises fold to one line unless the user opens them again.
   const [reopened, setReopened] = useState<{ [key: string]: boolean }>({});
   const [openNotes, setOpenNotes] = useState<{ [key: string]: boolean }>({});
@@ -137,6 +152,8 @@ export default function WorkoutDayView({ day }: { day: string }) {
   // Completion celebration state
   const [isCelebrating, setIsCelebrating] = useState(false);
   const [newRecords, setNewRecords] = useState<ReturnType<typeof findNewRecords>>([]);
+
+  useWakeLock(!!dayPlan?.exercises.length && !isCelebrating);
 
   // Suggestion Dialog state
   const [isSwapDialogOpen, setIsSwapDialogOpen] = useState(false);
@@ -211,31 +228,29 @@ export default function WorkoutDayView({ day }: { day: string }) {
         setExerciseState(initialState);
       };
 
-      try {
-        const savedStateJSON = localStorage.getItem(
-          `workout-progress-${activePlan?.id}-${dayPlan.day}`
-        );
-        if (savedStateJSON) {
-          const savedState = JSON.parse(savedStateJSON);
-          const planExerciseNames = dayPlan.exercises.map((e) => e.name);
-          const savedExerciseNames = Object.keys(savedState);
-          if (
-            planExerciseNames.length === savedExerciseNames.length &&
-            planExerciseNames.every((name) => savedExerciseNames.includes(name))
-          ) {
-            setExerciseState(savedState);
-          } else {
-            initializeExerciseState();
-          }
-        } else {
-          initializeExerciseState();
+      const lastFinishedAt = Math.max(
+        0,
+        ...completedWorkouts
+          .filter((w) => w.day.toLowerCase() === dayPlan.day.toLowerCase())
+          .map((w) => new Date(w.date).getTime())
+      );
+      const local = readLocalWorkout(workoutKey);
+      const unfinished = pickUnfinishedWorkout(
+        local,
+        unfinishedWorkouts[workoutKey] ?? null,
+        dayPlan.exercises.map((e) => e.name),
+        lastFinishedAt
+      );
+      if (unfinished) {
+        setExerciseState(unfinished.exercises);
+        if (unfinished !== local) {
+          writeLocalWorkout(workoutKey, unfinished);
+          toast({
+            title: 'Workout restored',
+            description: 'Your unfinished workout was loaded from your account.',
+          });
         }
-      } catch (e) {
-        console.error(
-          'Failed to load or parse saved workout state from localStorage.',
-          e
-        );
-        localStorage.removeItem(`workout-progress-${activePlan?.id}-${dayPlan.day}`);
+      } else {
         initializeExerciseState();
       }
 
@@ -261,16 +276,16 @@ export default function WorkoutDayView({ day }: { day: string }) {
         setRestTimers(initialRestTimers);
       }
     }
+    // Backups change as this screen saves them, and only matter when it opens.
   }, [dayPlan, activePlan?.id, completedWorkouts, userProfile]);
 
   useEffect(() => {
-    if (dayPlan && Object.keys(exerciseState).length > 0) {
-      localStorage.setItem(
-        `workout-progress-${activePlan?.id}-${dayPlan.day}`,
-        JSON.stringify(exerciseState)
-      );
-    }
-  }, [exerciseState, dayPlan, activePlan?.id]);
+    if (!hasUnsavedChangeRef.current) return;
+    hasUnsavedChangeRef.current = false;
+    const workout = { exercises: exerciseState, savedAt: Date.now() };
+    writeLocalWorkout(workoutKey, workout);
+    queueBackup(workoutKey, workout);
+  }, [exerciseState, workoutKey, queueBackup]);
 
   useEffect(() => {
     if (dayPlan && Object.keys(restTimers).length > 0) {
@@ -467,13 +482,19 @@ export default function WorkoutDayView({ day }: { day: string }) {
     return `${mins}:${secs < 10 ? '0' : ''}${secs}`;
   };
 
+  /** Every change the user makes goes through here, so that it gets saved. */
+  const changeExercises = (change: (prev: ExerciseState) => ExerciseState) => {
+    hasUnsavedChangeRef.current = true;
+    setExerciseState(change);
+  };
+
   const handleSetChange = (
     exName: string,
     setIndex: number,
     field: 'reps' | 'weight' | 'completed',
     value: string | boolean | number
   ) => {
-    setExerciseState((prev) => ({
+    changeExercises((prev) => ({
       ...prev,
       [exName]: {
         ...prev[exName],
@@ -506,7 +527,7 @@ export default function WorkoutDayView({ day }: { day: string }) {
   };
 
   const handleNotesChange = (exName: string, value: string) => {
-    setExerciseState((prev) => ({
+    changeExercises((prev) => ({
       ...prev,
       [exName]: {
         ...prev[exName],
@@ -520,7 +541,7 @@ export default function WorkoutDayView({ day }: { day: string }) {
     if (!sets) return;
     const allCompleted = sets.every((s) => s.completed);
     if (allCompleted) {
-      setExerciseState((prev) => ({
+      changeExercises((prev) => ({
         ...prev,
         [exName]: {
           ...prev[exName],
@@ -529,7 +550,7 @@ export default function WorkoutDayView({ day }: { day: string }) {
       }));
     } else {
       const template = sets.find((s) => s.reps !== '' || s.weight !== '') ?? sets[0];
-      setExerciseState((prev) => ({
+      changeExercises((prev) => ({
         ...prev,
         [exName]: {
           ...prev[exName],
@@ -546,7 +567,7 @@ export default function WorkoutDayView({ day }: { day: string }) {
 
   /** Fills in a weight for the sets that are still to do. */
   const handleUseWeight = (exName: string, weight: number) => {
-    setExerciseState((prev) => ({
+    changeExercises((prev) => ({
       ...prev,
       [exName]: {
         ...prev[exName],
@@ -558,7 +579,7 @@ export default function WorkoutDayView({ day }: { day: string }) {
   const handleCopyPreviousSet = (exName: string, setIndex: number) => {
     const previousSet = exerciseState[exName]?.sets[setIndex - 1];
     if (previousSet) {
-      setExerciseState((prev) => ({
+      changeExercises((prev) => ({
         ...prev,
         [exName]: {
           ...prev[exName],
@@ -624,10 +645,15 @@ export default function WorkoutDayView({ day }: { day: string }) {
     };
 
     const records = findNewRecords(completedExercises, completedWorkouts, personalRecords);
-    addCompletedWorkout(completedWorkout);
+    cancelBackup();
+    // Until the account has the finished workout, keep the unfinished one in case it never gets there.
+    addCompletedWorkout(completedWorkout).then((isSaved) => {
+      if (!isSaved) return;
+      clearLocalWorkout(workoutKey);
+      saveUnfinishedWorkout(workoutKey, null);
+    });
     records.forEach((record) => addPersonalRecord(record));
 
-    localStorage.removeItem(`workout-progress-${activePlan.id}-${dayPlan.day}`);
     localStorage.removeItem(`workout-rest-timers-${activePlan.id}-${dayPlan.day}`);
 
     setNewRecords(records);
@@ -711,7 +737,7 @@ export default function WorkoutDayView({ day }: { day: string }) {
 
     savePlan(newWorkoutPlan);
 
-    setExerciseState((prev) => {
+    changeExercises((prev) => {
       const newState = { ...prev };
       const exerciseData = newState[exerciseToSwap.name];
       delete newState[exerciseToSwap.name];
@@ -736,6 +762,9 @@ export default function WorkoutDayView({ day }: { day: string }) {
     setExerciseToSwap(null);
     setSuggestion(null);
   };
+
+  const weightUnit = userProfile?.displayWeightUnit || 'kg';
+  const barLoads = useMemo(() => getBarLoads(getPlateSetup(userProfile, weightUnit)), [userProfile, weightUnit]);
 
   const isRestDay = !dayPlan || dayPlan.exercises.length === 0;
 
@@ -826,7 +855,6 @@ export default function WorkoutDayView({ day }: { day: string }) {
     );
   }
 
-  const weightUnit = userProfile?.displayWeightUnit || 'kg';
   const doneCount = dayPlan.exercises.filter((ex) => isExerciseDone(ex.name)).length;
   const handleFinishClick = () => {
     const hasStarted = Object.values(exerciseState).some(({ sets }) => sets.some((set) => set.completed));
@@ -903,6 +931,10 @@ export default function WorkoutDayView({ day }: { day: string }) {
             history?.next && sets.some((set) => !set.completed && Number(set.weight) !== history.next)
               ? history.next
               : null;
+          const isBarbell = isBarbellLift(ex);
+          const heaviestSet = Math.max(0, ...sets.map((set) => Number(set.weight) || 0));
+          // Once the real sets have started, the warm-up is over.
+          const warmUpSets = isBarbell && lastDoneSet === -1 ? getWarmUpSets(barLoads, heaviestSet) : [];
           return (
             <Card
               key={ex.name}
@@ -1013,6 +1045,7 @@ export default function WorkoutDayView({ day }: { day: string }) {
                         </Button>
                       </div>
                     )}
+                    {warmUpSets.length > 0 && <WarmUpSets sets={warmUpSets} unit={weightUnit} />}
                     <div className="grid grid-cols-[5.25rem,1fr,1fr] sm:grid-cols-[7.5rem,1fr,1fr,8rem] items-center gap-2 sm:gap-4 text-sm text-center font-semibold text-muted-foreground">
                       <Checkbox
                         checked={
@@ -1108,6 +1141,15 @@ export default function WorkoutDayView({ day }: { day: string }) {
                               )
                             }
                             incrementSteps={[2.5, 5, 10]}
+                            renderDetails={(weight, setWeight) => (
+                              <PlatesPanel
+                                loads={barLoads}
+                                weight={weight}
+                                unit={weightUnit}
+                                isBarbell={isBarbell}
+                                onPick={setWeight}
+                              />
+                            )}
                             trigger={
                               <Button
                                 variant="outline"

@@ -27,6 +27,7 @@ vi.mock('@/firebase', async () => ({
   initializeFirebase: () => ({}),
 }));
 vi.mock('@/firebase/firestore/user-profile', () => ({ getUserProfile: mocks.profile }));
+vi.mock('@/firebase/firestore/unfinished-workouts', () => ({ getUnfinishedWorkouts: async () => ({}) }));
 vi.mock('@/firebase/firestore/workout-plan', () => ({ getWorkoutPlans: async () => [] }));
 vi.mock('@/firebase/firestore/completed-workouts', () => ({ getCompletedWorkouts: async () => [] }));
 vi.mock('@/firebase/firestore/personal-records', () => ({ getPersonalRecords: async () => [] }));
