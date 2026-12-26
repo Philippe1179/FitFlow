@@ -12,10 +12,10 @@ export type UserProfile = {
   availableEquipment: string;
   preferredWorkoutDays: string;
   skillLevel: 'beginner' | 'intermediate' | 'advanced';
+  plateSetups?: { kg?: PlateSetup; lbs?: PlateSetup };
   existingPlan?: string;
   activePlanId?: string;
   dailyStepGoal?: number;
-  plateSetups?: { kg?: PlateSetup; lbs?: PlateSetup };
 };
 
 /** What the user can load on a bar, in one unit. */
