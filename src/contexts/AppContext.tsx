@@ -215,6 +215,8 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
       const newActivePlan = allPlans.find((p) => p.id === planId);
       if (newActivePlan) {
         setActivePlanState(newActivePlan);
+        // Keep the profile in step, or the next profile save would bring the old plan back.
+        setUserProfileState((prev) => prev && { ...prev, activePlanId: planId });
         await saveUserProfile(user.uid, {
           ...userProfile,
           activePlanId: planId,
@@ -280,6 +282,7 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
         if (activePlan?.id === planId) {
           newActivePlan = remainingPlans[0] || null;
           setActivePlanState(newActivePlan);
+          setUserProfileState((prev) => prev && { ...prev, activePlanId: newActivePlan?.id || '' });
           await saveUserProfile(user.uid, {
             ...userProfile!,
             activePlanId: newActivePlan?.id || '',

@@ -199,7 +199,7 @@ export default function OnboardingForm() {
       };
       
       // Always save the profile first
-      setUserProfile(profileData);
+      setUserProfile({ ...userProfile, ...profileData });
 
       const result = await createWorkoutPlanAction(await getIdToken(), profileData);
       if (result.success && result.data) {
