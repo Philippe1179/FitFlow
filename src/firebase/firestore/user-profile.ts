@@ -21,7 +21,9 @@ export const getUserProfile = async (userId: string): Promise<UserProfile | null
   try {
     const docSnap = await getDoc(getProfileRef(userId));
     if (docSnap.exists()) {
-      return docSnap.data() as UserProfile;
+      // Backups live in the same document. Left in the profile, an old copy would be written back with it.
+      const { unfinishedWorkouts, ...profile } = docSnap.data();
+      return profile as UserProfile;
     }
     return null;
   } catch (error) {

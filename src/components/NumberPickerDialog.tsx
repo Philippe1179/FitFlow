@@ -19,6 +19,8 @@ interface NumberPickerDialogProps {
   initialValue: number | string;
   onSave: (value: number) => void;
   incrementSteps: number[];
+  /** Extra content for the number being picked, such as the plates for a weight. */
+  renderDetails?: (value: number, setValue: (value: number) => void) => ReactNode;
 }
 
 export function NumberPickerDialog({
@@ -27,6 +29,7 @@ export function NumberPickerDialog({
   initialValue,
   onSave,
   incrementSteps,
+  renderDetails,
 }: NumberPickerDialogProps) {
   const [isOpen, setIsOpen] = useState(false);
   const [currentValue, setCurrentValue] = useState(String(initialValue || '0'));
@@ -58,7 +61,7 @@ export function NumberPickerDialog({
   return (
     <Dialog open={isOpen} onOpenChange={setIsOpen}>
       <DialogTrigger asChild>{trigger}</DialogTrigger>
-      <DialogContent className="sm:max-w-xs p-4">
+      <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-xs p-4">
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
         </DialogHeader>
@@ -88,6 +91,8 @@ export function NumberPickerDialog({
                 <Button key={`plus-${step}`} variant="secondary" onClick={() => handleValueChange(step)} onMouseDown={(e) => e.preventDefault()}>+{step}</Button>
             ))}
         </div>
+
+        {renderDetails?.(parseFloat(currentValue) || 0, (value) => setCurrentValue(String(value)))}
 
         <DialogFooter className="mt-4">
           <Button onClick={handleSave} className="w-full h-12 text-lg">Set</Button>

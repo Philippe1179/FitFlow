@@ -24,6 +24,7 @@ import {
 } from '@/components/ui/alert-dialog';
 import { LogOut, Trash2 } from 'lucide-react';
 import LoginPrompt from '@/components/LoginPrompt';
+import { MyPlatesCard } from '@/components/MyPlatesCard';
 import { RestTimerCard } from '@/components/RestTimerCard';
 import { CountdownVoiceCard } from '@/components/CountdownVoiceCard';
 
@@ -144,6 +145,8 @@ export default function SettingsPage() {
           </CardContent>
         </Card>
       )}
+
+      {userProfile && <MyPlatesCard />}
 
       <RestTimerCard />
 

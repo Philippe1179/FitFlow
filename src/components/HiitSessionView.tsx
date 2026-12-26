@@ -19,6 +19,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from './ui/
 import { ArrowLeft, Bell, Check, Flame, Info, Pause, Play, RotateCcw, SkipForward } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 import { useTimerAlert } from '@/hooks/use-timer-alert';
+import { useWakeLock } from '@/hooks/use-wake-lock';
 import { InstallForAlertsHint } from './InstallForAlertsHint';
 import { clearHiitProgress, loadHiitProgress, saveHiitProgress } from '@/lib/hiit-progress';
 import { ExerciseExplanationDialog } from './ExerciseExplanationDialog';
@@ -124,7 +125,6 @@ export default function HiitSessionView({ workoutId }: { workoutId: string }) {
   const { scheduleAlert, cancelAlert, isAlertScheduled } = useTimerAlert();
   const audioContextRef = useRef<AudioContext | null>(null);
   const backgroundAudioRef = useRef<AudioScheduledSourceNode[] | null>(null);
-  const wakeLockRef = useRef<WakeLockSentinel | null>(null);
 
   useEffect(() => {
     const ctx = new (window.AudioContext || (window as any).webkitAudioContext)();
@@ -193,20 +193,6 @@ export default function HiitSessionView({ workoutId }: { workoutId: string }) {
       try { node.stop(); } catch {}
     });
     backgroundAudioRef.current = null;
-  }, []);
-
-  const requestWakeLock = useCallback(async () => {
-    if (!('wakeLock' in navigator)) return;
-    try {
-      wakeLockRef.current = await navigator.wakeLock.request('screen');
-    } catch {
-      // Lock can be denied (e.g. low battery, no user gesture) — timer still runs fine without it.
-    }
-  }, []);
-
-  const releaseWakeLock = useCallback(() => {
-    wakeLockRef.current?.release().catch(() => {});
-    wakeLockRef.current = null;
   }, []);
 
   const finishSession = useCallback(() => {
@@ -368,16 +354,7 @@ export default function HiitSessionView({ workoutId }: { workoutId: string }) {
     return cancelAlert;
   }, [status, currentIndex, seekCount, segments, cumulativeMs, scheduleAlert, cancelAlert]);
 
-  // The Wake Lock is held only while visible (the browser auto-releases it when the
-  // tab/screen is hidden), so re-request it whenever the session resumes visibility.
-  useEffect(() => {
-    if (status !== 'running') {
-      releaseWakeLock();
-      return;
-    }
-    requestWakeLock();
-    return () => releaseWakeLock();
-  }, [status, requestWakeLock, releaseWakeLock]);
+  useWakeLock(status === 'running');
 
   useEffect(() => {
     const handleVisibilityChange = () => {
@@ -404,12 +381,11 @@ export default function HiitSessionView({ workoutId }: { workoutId: string }) {
       } else {
         cancelBackgroundCues();
         if (sw) sw.postMessage({ type: 'CANCEL_NOTIFICATION' });
-        requestWakeLock();
       }
     };
     document.addEventListener('visibilitychange', handleVisibilityChange);
     return () => document.removeEventListener('visibilitychange', handleVisibilityChange);
-  }, [status, currentIndex, segments, cumulativeMs, scheduleBackgroundCues, cancelBackgroundCues, requestWakeLock, isAlertScheduled]);
+  }, [status, currentIndex, segments, cumulativeMs, scheduleBackgroundCues, cancelBackgroundCues, isAlertScheduled]);
 
   const formatTime = (seconds: number) => {
     const mins = Math.floor(seconds / 60);
