@@ -1,5 +1,8 @@
 import type { GenerateWorkoutPlanOutput } from '@/ai/flows/generate-personalized-workout-plan';
 
+/** A range to aim for, in kg. Both ends are the same when the goal is a single weight. */
+export type GoalWeight = { min: number; max: number };
+
 export type UserProfile = {
   id?: string; // UID from Firebase Auth
   name: string;
@@ -16,6 +19,7 @@ export type UserProfile = {
   existingPlan?: string;
   activePlanId?: string;
   dailyStepGoal?: number;
+  goalWeight?: GoalWeight | null; // null once removed, because saving merges and would keep a missing field
 };
 
 /** What the user can load on a bar, in one unit. */
